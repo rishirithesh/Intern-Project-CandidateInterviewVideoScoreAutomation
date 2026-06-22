@@ -1,5 +1,4 @@
 "use client";
-import Image from "next/image";
 import { useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import BrandingShell from "@/components/ui/branding-shell";
@@ -16,6 +15,8 @@ const STAGES = [
   { key: "finalizing", label: "Generating structured assessment report" },
 ];
 
+const MAX_VIDEO_BYTES = 1.5 * 1024 * 1024 * 1024; // 1.5 GB
+
 export default function HomePage() {
   const [state, setState] = useState<UploadState>("idle");
   const [error, setError] = useState<string>("");
@@ -30,6 +31,10 @@ export default function HomePage() {
   const handleFile = (f: File) => {
     if (!f.type.startsWith("video/") && !f.name.match(/\.(mp4|webm|mov|avi|mkv)$/i)) {
       setError("Please upload a video file (MP4, WebM, MOV, AVI)");
+      return;
+    }
+    if (f.size > MAX_VIDEO_BYTES) {
+      setError("Please upload a video smaller than 1.5GB.");
       return;
     }
     setFile(f);
@@ -99,8 +104,11 @@ export default function HomePage() {
     }
   };
 
-  const formatBytes = (b: number) =>
-    b < 1024 * 1024 ? `${(b / 1024).toFixed(0)} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`;
+  const formatBytes = (b: number) => {
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(0)} KB`;
+    if (b < 1024 * 1024 * 1024) return `${(b / 1024 / 1024).toFixed(1)} MB`;
+    return `${(b / 1024 / 1024 / 1024).toFixed(2)} GB`;
+  };
 
   const isAnalyzing = state === "analyzing";
 
@@ -109,24 +117,15 @@ export default function HomePage() {
       headerLabel="Vid-Eval"
     >
       <div className="mx-auto w-full max-w-4xl">
-        {/* Hero Section */}
+        {/* Hero Section (typographic lockup replacing large logo) */}
         <div className="mb-12 text-center">
-          <div className="inline-block mb-6 p-4 rounded-2xl border border-slate-800/50 bg-slate-900/30 backdrop-blur-sm mx-auto">
-            <Image
-              src="/logo.png"
-              alt="Agilisium"
-              width={420}
-              height={180}
-              className="w-full max-w-[420px] sm:max-w-[360px] h-auto object-contain"
-              priority
-            />
+          <div className="mx-auto mb-4 max-w-3xl">
+            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-white leading-tight">
+              AGILISIUM VID-EVAL
+            </h1>
+            <p className="text-sm text-slate-400 mt-4 max-w-2xl mx-auto leading-relaxed">
+            </p>
           </div>
-          <h1 className="text-4xl md:text-5xl font-bold text-white mb-4 leading-tight">
-            Candidate Video <span className="text-indigo-400">Evaluation</span>
-          </h1>
-          <p className="text-lg text-slate-300 mb-8 max-w-2xl mx-auto leading-relaxed">
-            Upload candidate interview videos to generate comprehensive AI-powered evaluation reports with audio, visual, and communication analysis.
-          </p>
         </div>
 
         {/* Main Content */}
@@ -178,7 +177,7 @@ export default function HomePage() {
                     </svg>
                   </div>
                   <div>
-                    <p className="font-semibold text-white">Drop your video here</p>
+                    <p className="font-medium text-white">Drop your video here</p>
                     <p className="text-sm text-slate-400 mt-1">or click to browse</p>
                     <p className="text-xs text-slate-500 mt-2">MP4, WebM, MOV, AVI supported</p>
                   </div>
@@ -210,8 +209,8 @@ export default function HomePage() {
                       <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z"/><path fillRule="evenodd" d="M4 5a2 2 0 012-2 1 1 0 000 2h1a1 1 0 100-2h-1a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2h-1a1 1 0 100 2h1a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V5z" clipRule="evenodd"/></svg>
                     </div>
                     <div>
-                      <h3 className="font-semibold text-white text-sm mb-1">Multi-Modal Analysis</h3>
-                      <p className="text-xs text-slate-400 leading-relaxed">Audio, visual, and language evaluation in one comprehensive report</p>
+                      <h3 className="font-medium text-white text-sm mb-1">Unified Evaluation</h3>
+                      <p className="text-xs text-slate-400 leading-relaxed">Audio, visual, and language signals combined into a single assessment</p>
                     </div>
                   </div>
                 </div>
@@ -222,8 +221,8 @@ export default function HomePage() {
                       <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 3.062v6.757a1 1 0 01-.940 1.059 48.005 48.005 0 01-5.674.576c-1.890 0-3.744-.341-5.674-.576A1 1 0 012.455 15.99V9.517c0-1.583.845-2.974 2.11-3.744a3.066 3.066 0 00.524-1.318zM5 9.517c0 .596.347 1.11.868 1.435a24.046 24.046 0 005.064 0c.521-.325.868-.839.868-1.435V9.062c0-.596-.347-1.11-.868-1.435a24.046 24.046 0 00-5.064 0c-.521.325-.868.839-.868 1.435v.455z" clipRule="evenodd"/></svg>
                     </div>
                     <div>
-                      <h3 className="font-semibold text-white text-sm mb-1">Recruiter-Ready Reports</h3>
-                      <p className="text-xs text-slate-400 leading-relaxed">Clean scoring and insights designed for hiring teams</p>
+                      <h3 className="font-medium text-white text-sm mb-1">Actionable Hiring Reports</h3>
+                      <p className="text-xs text-slate-400 leading-relaxed">Concise scores and insights tailored for recruiting decisions</p>
                     </div>
                   </div>
                 </div>

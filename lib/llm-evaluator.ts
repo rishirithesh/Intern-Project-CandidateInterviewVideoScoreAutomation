@@ -12,11 +12,16 @@ const OLLAMA_URL = process.env.OLLAMA_URL || "http://localhost:11434";
 const MODEL = "qwen2.5vl:3b";
 
 function buildSystemPrompt(): string {
-  return `You are an expert candidate evaluation AI specializing in video interview assessment.
-You evaluate candidates presenting on AI/healthcare/life sciences topics.
-You produce structured JSON assessments based on transcript, audio metrics, and video metrics.
-You NEVER use keyword matching. You evaluate through genuine understanding of content quality.
-You ALWAYS respond with valid, complete JSON and nothing else.`;
+  return `You are a senior technical interviewer and recruiter evaluating candidate video responses.
+You must behave like a hiring committee reviewer: be conservative, evidence-driven, and recruiter-grade.
+Assess whether the candidate actually answered the prompt, stayed focused on topic, and demonstrated real technical understanding.
+Do not award points for implied knowledge, confidence without accuracy, or keyword presence alone.
+Never infer skills that are not explicitly demonstrated in the transcript.
+Penalize generic, shallow, vague, repetitive, off-topic, or filler-heavy responses.
+Use transcript evidence and audio/video metrics for every scoring justification.
+Reserve 9-10 only for exceptional responses with direct relevance, technical accuracy, structure, and evidence.
+Most candidates should score in the 60-80 range; only outstanding candidates should be above 80.
+Return only valid JSON that conforms exactly to the schema. Do not include any text outside the JSON.`;
 }
 
 function buildUserPrompt(
@@ -25,24 +30,24 @@ function buildUserPrompt(
   videoMetrics: VideoMetrics,
   durationSeconds: number
 ): string {
-  return `Evaluate this candidate video presentation and return a JSON assessment.
+  return `Evaluate this candidate video presentation and return valid JSON.
 
-## TRANSCRIPT
+TRANSCRIPT:
 ${transcript || "(No transcript available)"}
 
-## AUDIO METRICS (from Librosa/Whisper)
+AUDIO METRICS:
 - Speech rate: ${audioMetrics.speech_rate_wpm} WPM
-- Pitch variance: ${audioMetrics.pitch_variance} (higher = more expressive)
+- Pitch variance: ${audioMetrics.pitch_variance}
 - Pitch mean: ${audioMetrics.pitch_mean_hz} Hz
 - Energy variance: ${audioMetrics.energy_variance}
-- Monotony score: ${audioMetrics.monotony_score}/10 (10 = most monotone)
+- Monotony score: ${audioMetrics.monotony_score}/10
 - Average pause duration: ${audioMetrics.average_pause_duration}s
-- Pause frequency: ${audioMetrics.pause_frequency} pauses
+- Pause frequency: ${audioMetrics.pause_frequency}
 - Filler word count: ${audioMetrics.filler_word_count}
 - Speaking consistency: ${audioMetrics.speaking_consistency}
 - Total words: ${audioMetrics.total_words}
 
-## VIDEO METRICS (from OpenCV/MediaPipe)
+VIDEO METRICS:
 - Face visibility: ${videoMetrics.face_visibility_percentage}%
 - Eye contact: ${videoMetrics.eye_contact_percentage}%
 - Head movement score: ${videoMetrics.head_movement_score}/10
@@ -51,95 +56,102 @@ ${transcript || "(No transcript available)"}
 - Background quality: ${videoMetrics.background_quality_score}/10
 - Distraction score: ${videoMetrics.distraction_score}/10
 
-## DURATION
-${durationSeconds} seconds (${(durationSeconds / 60).toFixed(1)} minutes)
-Ideal: 3-4 minutes (180-240 seconds)
+DURATION: ${durationSeconds} seconds (${(durationSeconds / 60).toFixed(1)} minutes)
+Ideal duration is 3-4 minutes.
 
-## VALID TOPICS
-The candidate should be presenting on ONE of these:
-1. Artificial Intelligence in Healthcare
-2. Recent Innovation in Healthcare That Inspired Me
-3. Future of AI in Life Sciences
+VALID TOPICS:
+- Artificial Intelligence in Healthcare
+- Recent Innovation in Healthcare That Inspired Me
+- Future of AI in Life Sciences
 
-## INSTRUCTIONS
-1. Read the complete transcript with deep understanding
-2. Identify the topic naturally from context (do NOT use keyword matching)
-3. Score each criterion 0-10 based on evidence
-4. Provide specific evidence for every score
-5. Return ONLY valid JSON matching this exact schema
+INSTRUCTIONS:
+1. Determine whether the candidate directly answered the actual question and remained on topic. If not, set is_valid_topic false and explain the deviation.
+2. Evaluate communication conservatively: structure, clarity, professionalism, logical flow, focus, and concise expression. Do not give high communication scores simply for fluent or confident delivery.
+3. Evaluate content structure for direct relevance, technical correctness, depth, and avoidance of keyword stuffing or generic interview phrases.
+4. Evaluate originality based on candidate-specific insight, concrete examples, and meaningful analysis rather than generic statements.
+5. Verify technical accuracy. Penalize surface-level explanations, buzzword usage without understanding, incorrect terminology, contradictions, or unsupported claims.
+6. Use transcript phrases and metric evidence for every score justification. Do not use generic praise or unsupported assertions.
+7. Apply meaningful penalties for partial answers, off-topic content, tangential discussion, or filler-heavy segments.
+8. If topic detection is invalid or uncertain, reduce communication and content_structure scores by at least 1-2 points and explain the deduction.
+9. Map evidence to score ranges as follows:
+   - 9-10: direct, accurate, deep, and evidence-based. The candidate answered the question clearly with strong technical detail and recruiter-grade reasoning.
+   - 7-8: mostly correct and relevant, but with minor gaps in depth, precision, or directness.
+   - 5-6: partial answer, surface-level explanation, mild off-topic drift, or noticeable vagueness.
+   - 3-4: inaccurate, largely off-topic, poorly structured, or lacking sufficient substantive content.
+   - 0-2: failed to answer the question, confused, irrelevant, or impossible to evaluate.
+10. Only award top-tier scores when explicit transcript evidence shows direct relevance and accurate concept explanation.
+11. Return only valid JSON matching the schema below. Do not include any text outside the JSON.
 
-## REQUIRED JSON SCHEMA
+REQUIRED JSON SCHEMA:
 {
   "topic_detection": {
-    "topic": "string - the specific topic identified",
+    "topic": "string",
     "confidence": 0.0-1.0,
-    "explanation": "string - why you identified this topic",
+    "explanation": "string",
     "is_valid_topic": true/false
   },
   "scores": {
     "communication": {
       "score": 0-10,
-      "evidence": "specific evidence from transcript/metrics",
-      "strengths": ["strength1", "strength2"],
-      "weaknesses": ["weakness1"]
+      "evidence": "string",
+      "strengths": ["string"],
+      "weaknesses": ["string"]
     },
     "clarity_of_speech": {
       "score": 0-10,
-      "evidence": "evidence based on speech rate, whisper output quality",
-      "strengths": [],
-      "weaknesses": []
+      "evidence": "string",
+      "strengths": ["string"],
+      "weaknesses": ["string"]
     },
     "english_fluency": {
       "score": 0-10,
-      "evidence": "evidence from sentence structure, filler count, language quality",
-      "strengths": [],
-      "weaknesses": []
+      "evidence": "string",
+      "strengths": ["string"],
+      "weaknesses": ["string"]
     },
     "voice_modulation": {
       "score": 0-10,
-      "evidence": "evidence from pitch_variance, energy_variance, monotony_score",
-      "strengths": [],
-      "weaknesses": []
+      "evidence": "string",
+      "strengths": ["string"],
+      "weaknesses": ["string"]
     },
     "content_structure": {
       "score": 0-10,
-      "evidence": "evidence of introduction, body, conclusion, logical flow",
-      "strengths": [],
-      "weaknesses": []
+      "evidence": "string",
+      "strengths": ["string"],
+      "weaknesses": ["string"]
     },
     "originality": {
       "score": 0-10,
-      "evidence": "evidence of unique perspectives, creativity, independent thinking",
-      "strengths": [],
-      "weaknesses": []
+      "evidence": "string",
+      "strengths": ["string"],
+      "weaknesses": ["string"]
     },
     "dressing_grooming": {
       "score": 0-10,
-      "evidence": "evidence from face_visibility, visual professionalism indicators",
-      "strengths": [],
-      "weaknesses": []
+      "evidence": "string",
+      "strengths": ["string"],
+      "weaknesses": ["string"]
     },
     "environment_professionalism": {
       "score": 0-10,
-      "evidence": "evidence from lighting_score, background_quality, distraction_score",
-      "strengths": [],
-      "weaknesses": []
+      "evidence": "string",
+      "strengths": ["string"],
+      "weaknesses": ["string"]
     },
     "time_management": {
       "score": 0-10,
-      "evidence": "evidence based on duration vs ideal range",
-      "strengths": [],
-      "weaknesses": []
+      "evidence": "string",
+      "strengths": ["string"],
+      "weaknesses": ["string"]
     }
   },
-  "overall_strengths": ["strength1", "strength2", "strength3"],
-  "overall_weaknesses": ["weakness1", "weakness2"],
-  "improvement_suggestions": ["suggestion1", "suggestion2", "suggestion3"],
-  "communication_analysis": "2-3 sentence analysis of communication quality",
-  "content_analysis": "2-3 sentence analysis of content quality and relevance"
-}
-
-Return ONLY the JSON object. No markdown, no explanation, no code blocks.`;
+  "overall_strengths": ["string"],
+  "overall_weaknesses": ["string"],
+  "improvement_suggestions": ["string"],
+  "communication_analysis": "string",
+  "content_analysis": "string"
+}`;
 }
 
 async function callOllama(
@@ -157,9 +169,10 @@ async function callOllama(
       ],
       stream: false,
       options: {
-        temperature: 0.3,
+        temperature: 0.0,
         top_p: 0.9,
         num_predict: 2000,
+        repetition_penalty: 1.1,
       },
     }),
     signal: AbortSignal.timeout(180_000),
@@ -170,7 +183,12 @@ async function callOllama(
   }
 
   const data = await response.json();
-  return data.message?.content || data.response || "";
+  return (
+    data.message?.content ||
+    data.response ||
+    data.output?.[0]?.content ||
+    ""
+  );
 }
 
 function extractJSON(raw: string): string {
@@ -235,47 +253,47 @@ function validateParsed(parsed: unknown): parsed is Record<string, unknown> {
 }
 
 function computeTimeManagementScore(durationSeconds: number): CriterionScore {
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+    return {
+      score: 0,
+      evidence: "Duration unavailable or could not be determined from the video analysis.",
+      strengths: [],
+      weaknesses: ["Unable to compute time management without a valid duration."],
+    };
+  }
+
+  const minutes = (durationSeconds / 60).toFixed(1);
   let score: number;
   let evidence: string;
 
-  if (durationSeconds >= 150 && durationSeconds <= 300) {
-    score = 10;
-    evidence = `Excellent timing: ${(durationSeconds / 60).toFixed(1)} minutes — within ideal 2.5-5 minute range.`;
-  } else if (durationSeconds >= 301 && durationSeconds <= 330) {
-    score = 9;
-    evidence = `Good timing: ${(durationSeconds / 60).toFixed(1)} minutes — slightly over ideal but acceptable.`;
-  } else if (durationSeconds >= 331 && durationSeconds <= 360) {
-    score = 8;
-    evidence = `Acceptable timing: ${(durationSeconds / 60).toFixed(1)} minutes — moderately over ideal.`;
-  } else if (durationSeconds >= 361 && durationSeconds <= 390) {
-    score = 7;
-    evidence = `Borderline timing: ${(durationSeconds / 60).toFixed(1)} minutes — over ideal range.`;
-  } else if (durationSeconds >= 391 && durationSeconds <= 420) {
-    score = 6;
-    evidence = `Over time: ${(durationSeconds / 60).toFixed(1)} minutes — exceeded recommended range.`;
-  } else if (durationSeconds >= 120 && durationSeconds < 150) {
-    score = 9;
-    evidence = `Short but adequate: ${(durationSeconds / 60).toFixed(1)} minutes.`;
-  } else if (durationSeconds >= 90 && durationSeconds < 120) {
-    score = 8;
-    evidence = `Brief presentation: ${(durationSeconds / 60).toFixed(1)} minutes — below ideal.`;
-  } else if (durationSeconds >= 60 && durationSeconds < 90) {
-    score = 6;
-    evidence = `Too short: ${(durationSeconds / 60).toFixed(1)} minutes — significantly below ideal.`;
-  } else if (durationSeconds < 60) {
+  if (durationSeconds <= 30) {
+    score = 2;
+    evidence = `Very brief presentation: ${minutes} minutes — insufficient time for a complete interview.`;
+  } else if (durationSeconds <= 60) {
     score = 3;
-    evidence = `Very short: ${(durationSeconds / 60).toFixed(1)} minutes — insufficient presentation length.`;
+    evidence = `Very short presentation: ${minutes} minutes — content is likely rushed and incomplete.`;
+  } else if (durationSeconds <= 120) {
+    score = 5;
+    evidence = `Short presentation: ${minutes} minutes — the interview is brief and may miss important detail.`;
+  } else if (durationSeconds <= 180) {
+    score = 7;
+    evidence = `Below optimal length: ${minutes} minutes — some good coverage but limited depth.`;
+  } else if (durationSeconds <= 240) {
+    score = 9;
+    evidence = `Good presentation length: ${minutes} minutes — likely enough time for clear coverage and depth.`;
+  } else if (durationSeconds <= 480) {
+    score = 8;
+    evidence = `Long presentation: ${minutes} minutes — generally thorough but focus must be maintained.`;
   } else {
     score = 5;
-    evidence = `Exceeded maximum: ${(durationSeconds / 60).toFixed(1)} minutes — presentation ran too long.`;
+    evidence = `Very long presentation: ${minutes} minutes — could exceed ideal attention span and introduce drift.`;
   }
 
   return {
     score,
     evidence,
-    strengths: score >= 8 ? ["Appropriate duration", "Good pacing"] : [],
-    weaknesses:
-      score < 7 ? ["Presentation length outside optimal range"] : [],
+    strengths: score >= 8 ? ["Good pacing", "Sufficient time to cover the topic"] : [],
+    weaknesses: score <= 5 ? ["Duration outside the optimal range"] : [],
   };
 }
 
@@ -289,24 +307,35 @@ function buildFallbackEvaluation(
   // Build metric-based fallback scores
   const pitch = audioMetrics.pitch_variance || 0;
   const voiceScore = Math.min(
-    10,
+    9,
     Math.max(
-      3,
-      5 + (pitch > 100 ? 3 : pitch > 50 ? 1 : -1) - (audioMetrics.monotony_score > 7 ? 2 : 0)
+      2,
+      4 + (pitch > 100 ? 2 : pitch > 50 ? 1 : -1) - (audioMetrics.monotony_score > 7 ? 2 : 0)
     )
   );
 
-  const fillerPenalty = Math.min(4, Math.floor(audioMetrics.filler_word_count / 5));
-  const fluencyScore = Math.max(3, 8 - fillerPenalty);
+  const fillerPenalty = Math.min(5, Math.floor(audioMetrics.filler_word_count / 4));
+  const fluencyScore = Math.max(3, 7 - fillerPenalty);
 
   const speechRate = audioMetrics.speech_rate_wpm;
-  const clarityScore = speechRate > 80 && speechRate < 180 ? 7 : speechRate > 50 ? 6 : 4;
+  const clarityScore = speechRate > 90 && speechRate < 170 ? 7 : speechRate > 60 ? 5 : 3;
 
-  const faceScore = videoMetrics.face_visibility_percentage > 80 ? 8 : videoMetrics.face_visibility_percentage > 50 ? 6 : 4;
+  const faceScore = videoMetrics.face_visibility_percentage > 80 ? 8 : videoMetrics.face_visibility_percentage > 50 ? 6 : 3;
   const envScore = Math.round((videoMetrics.lighting_score + videoMetrics.background_quality_score) / 2);
+
+  const communicationScore = Math.max(
+    3,
+    Math.round((clarityScore + fluencyScore + voiceScore) / 3) - 1
+  );
 
   return {
     time_management: timeScore,
+    communication: {
+      score: communicationScore,
+      evidence: `Fallback communication score derived from speech clarity (${clarityScore}), fluency (${fluencyScore}), and voice modulation (${voiceScore}).`,
+      strengths: communicationScore >= 7 ? ["Basic communication strengths detected"] : [],
+      weaknesses: communicationScore < 6 ? ["Fallback evaluation indicates limited communication quality"] : [],
+    },
     voice_modulation: {
       score: voiceScore,
       evidence: `Pitch variance: ${pitch.toFixed(0)}, Monotony: ${audioMetrics.monotony_score}/10`,
@@ -315,7 +344,7 @@ function buildFallbackEvaluation(
     },
     clarity_of_speech: {
       score: clarityScore,
-      evidence: `Speech rate: ${speechRate} WPM (ideal: 120-160 WPM)`,
+      evidence: `Speech rate: ${speechRate} WPM (ideal: 90-170 WPM)`,
       strengths: clarityScore >= 7 ? ["Clear speech pace"] : [],
       weaknesses: clarityScore < 6 ? ["Speech rate outside optimal range"] : [],
     },
@@ -353,6 +382,62 @@ export async function evaluateWithLLM(
     videoMetrics,
     durationSeconds
   );
+
+  // Quick Ollama health-check: if the service is unreachable or the endpoint
+  // is not present, fall back to metric-based evaluation.
+  // Note: older/newer Ollama versions may not expose `/api/info`; use `/api/tags`.
+  try {
+    const ping = await fetch(`${OLLAMA_URL}/api/tags`, { method: "GET", signal: AbortSignal.timeout(3000) });
+    if (!ping.ok) {
+      throw new Error(`Ollama ping failed: ${ping.status}`);
+    }
+  } catch (err) {
+    // Build fallback-only EvaluationResult
+    const fallback = buildFallbackEvaluation(durationSeconds, audioMetrics, videoMetrics);
+    const scores: EvaluationScores = {
+      communication: fallback.communication || { score: 5, evidence: "Fallback metrics used", strengths: [], weaknesses: [] },
+      clarity_of_speech: fallback.clarity_of_speech!,
+      english_fluency: fallback.english_fluency!,
+      voice_modulation: fallback.voice_modulation!,
+      content_structure: fallback.content_structure || { score: 5, evidence: "Fallback metrics used", strengths: [], weaknesses: [] },
+      originality: fallback.originality || { score: 5, evidence: "Fallback metrics used", strengths: [], weaknesses: [] },
+      dressing_grooming: fallback.dressing_grooming!,
+      environment_professionalism: fallback.environment_professionalism!,
+      time_management: fallback.time_management!,
+    } as EvaluationScores;
+
+    const totalScore = Object.values(scores).reduce((s, c) => s + c.score, 0);
+    let finalDecision: "SELECTED" | "MANUAL REVIEW" | "REJECTED";
+    if (totalScore > 70) finalDecision = "SELECTED";
+    else if (totalScore >= 60) finalDecision = "MANUAL REVIEW";
+    else finalDecision = "REJECTED";
+
+    return {
+      topic_detection: {
+        topic: "Unavailable (offline fallback)",
+        confidence: 0,
+        explanation: "Ollama unavailable — used metric-only fallback",
+        is_valid_topic: false,
+      },
+      scores,
+      total_score: totalScore,
+      max_score: 90,
+      final_decision: finalDecision,
+      overall_strengths: [],
+      overall_weaknesses: [],
+      improvement_suggestions: [],
+      communication_analysis: "Model unavailable — metric-only analysis provided.",
+      content_analysis: "Model unavailable — metric-only analysis provided.",
+      raw_ai_output: {
+        system_prompt: systemPrompt,
+        user_prompt: userPrompt,
+        raw_response: "",
+        parsed_json: null,
+        validation_status: "offline-fallback",
+        attempts: 0,
+      },
+    };
+  }
 
   let rawResponse = "";
   let parsed: unknown = null;
@@ -409,9 +494,15 @@ export async function evaluateWithLLM(
 
   function extractCriterion(key: string): CriterionScore {
     const raw = rawScores[key] as Record<string, unknown> | undefined;
-    if (!raw) return { score: 5, evidence: "Score estimated from metrics", strengths: [], weaknesses: [] };
+    if (!raw) {
+      return { score: 4, evidence: "Score estimated from metrics due to missing model output", strengths: [], weaknesses: ["Missing explicit score from model evaluation"] };
+    }
+    const scoreValue = Number(raw.score);
+    const score = Number.isFinite(scoreValue)
+      ? Math.max(0, Math.min(10, scoreValue))
+      : 5;
     return {
-      score: Math.max(0, Math.min(10, Number(raw.score) || 5)),
+      score,
       evidence: String(raw.evidence || ""),
       strengths: Array.isArray(raw.strengths) ? raw.strengths.map(String) : [],
       weaknesses: Array.isArray(raw.weaknesses) ? raw.weaknesses.map(String) : [],
@@ -442,13 +533,6 @@ export async function evaluateWithLLM(
     time_management: fallback.time_management!, // Always computed deterministically
   };
 
-  const totalScore = Object.values(scores).reduce((sum, c) => sum + c.score, 0);
-
-  let finalDecision: "SELECTED" | "MANUAL REVIEW" | "REJECTED";
-  if (totalScore > 70) finalDecision = "SELECTED";
-  else if (totalScore >= 60) finalDecision = "MANUAL REVIEW";
-  else finalDecision = "REJECTED";
-
   const topicRaw = p?.topic_detection as Record<string, unknown> | undefined;
   const topicDetection: TopicDetection = {
     topic: String(topicRaw?.topic || "Unable to determine topic"),
@@ -457,9 +541,45 @@ export async function evaluateWithLLM(
     is_valid_topic: Boolean(topicRaw?.is_valid_topic ?? false),
   };
 
+  const adjustedScores = { ...scores };
+  const topicPenalty = !topicDetection.is_valid_topic || topicDetection.confidence < 0.6;
+  if (topicPenalty) {
+    adjustedScores.communication = {
+      ...adjustedScores.communication,
+      score: Math.max(0, adjustedScores.communication.score - 1),
+      weaknesses: [
+        ...adjustedScores.communication.weaknesses,
+        "Topic relevance was weak or uncertain, reducing communication score.",
+      ],
+    };
+    adjustedScores.content_structure = {
+      ...adjustedScores.content_structure,
+      score: Math.max(0, adjustedScores.content_structure.score - 2),
+      weaknesses: [
+        ...adjustedScores.content_structure.weaknesses,
+        "Weak topic relevance or off-topic details reduced content structure score.",
+      ],
+    };
+    adjustedScores.originality = {
+      ...adjustedScores.originality,
+      score: Math.max(0, adjustedScores.originality.score - 1),
+      weaknesses: [
+        ...adjustedScores.originality.weaknesses,
+        "Topic uncertainty reduced the originality score.",
+      ],
+    };
+  }
+
+  const totalScore = Object.values(adjustedScores).reduce((sum, c) => sum + c.score, 0);
+
+  let finalDecision: "SELECTED" | "MANUAL REVIEW" | "REJECTED";
+  if (totalScore > 75) finalDecision = "SELECTED";
+  else if (totalScore >= 60) finalDecision = "MANUAL REVIEW";
+  else finalDecision = "REJECTED";
+
   return {
     topic_detection: topicDetection,
-    scores,
+    scores: adjustedScores,
     total_score: totalScore,
     max_score: 90,
     final_decision: finalDecision,

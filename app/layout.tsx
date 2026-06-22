@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Agilisium Video Evaluation",
+  title: "Agilisium Vid-Eval",
   description: "AI-powered candidate video assessment using Qwen2.5VL:3B, Whisper, OpenCV, and MediaPipe",
   icons: {
     icon: "/favicon.ico",

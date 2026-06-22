@@ -11,15 +11,55 @@ import os
 import warnings
 import tempfile
 import traceback
+import shutil
 
 warnings.filterwarnings("ignore")
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
+DEFAULT_AUDIO_METRICS = {
+    "speech_rate_wpm": 0.0,
+    "average_pause_duration": 0.0,
+    "pause_frequency": 0,
+    "filler_word_count": 0,
+    "pitch_variance": 0.0,
+    "pitch_mean_hz": 0.0,
+    "energy_variance": 0.0,
+    "energy_mean": 0.0,
+    "monotony_score": 0.0,
+    "speaking_consistency": 0.0,
+    "total_words": 0,
+    "audio_duration_seconds": 0.0,
+    "error": None,
+}
+
+DEFAULT_VIDEO_METRICS = {
+    "face_visibility_percentage": 0.0,
+    "eye_contact_percentage": 0.0,
+    "head_movement_score": 0.0,
+    "posture_stability_score": 0.0,
+    "lighting_score": 0.0,
+    "background_quality_score": 0.0,
+    "distraction_score": 0.0,
+    "frames_analyzed": 0,
+    "face_detected_frames": 0,
+    "error": None,
+}
+
 def extract_audio_ffmpeg(video_path: str, audio_path: str) -> float:
     """Extract audio using ffmpeg subprocess — works on all platforms."""
     import subprocess
+    ffmpeg_exe = shutil.which("ffmpeg")
+    ffprobe_exe = shutil.which("ffprobe")
+    if not ffmpeg_exe or not ffprobe_exe:
+        try:
+            import imageio_ffmpeg as iio_ffmpeg
+            ffmpeg_exe = ffmpeg_exe or iio_ffmpeg.get_ffmpeg_exe()
+            ffprobe_exe = ffprobe_exe or ffmpeg_exe
+        except Exception:
+            ffmpeg_exe = ffmpeg_exe or "ffmpeg"
+            ffprobe_exe = ffprobe_exe or "ffprobe"
     cmd = [
-        "ffmpeg", "-y", "-i", video_path,
+        ffmpeg_exe, "-y", "-i", video_path,
         "-vn", "-acodec", "pcm_s16le",
         "-ar", "16000", "-ac", "1",
         audio_path
@@ -30,7 +70,7 @@ def extract_audio_ffmpeg(video_path: str, audio_path: str) -> float:
 
     # Get duration via ffprobe
     probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+        [ffprobe_exe, "-v", "error", "-show_entries", "format=duration",
          "-of", "default=noprint_wrappers=1:nokey=1", video_path],
         capture_output=True, text=True
     )
@@ -74,8 +114,8 @@ def analyze_video(video_path: str) -> dict:
     result = {
         "transcript": "",
         "duration": 0.0,
-        "audio_metrics": {},
-        "video_metrics": {},
+        "audio_metrics": DEFAULT_AUDIO_METRICS.copy(),
+        "video_metrics": DEFAULT_VIDEO_METRICS.copy(),
         "error": None
     }
 
@@ -143,6 +183,10 @@ def analyze_video(video_path: str) -> dict:
         word_count = len(words)
         speech_rate = (word_count / duration * 60) if duration > 0 else 0
 
+        # Keep audio duration available for downstream analysis even if the
+        # initial ffprobe duration extraction failed or returned 0.
+        result["duration"] = round(duration, 1)
+
         # Pauses detection via silence
         non_silent_intervals = librosa.effects.split(y, top_db=25)
         silent_durations = []
@@ -185,7 +229,9 @@ def analyze_video(video_path: str) -> dict:
             "audio_duration_seconds": round(duration, 1)
         }
     except Exception as e:
-        result["audio_metrics"] = {"error": str(e)}
+        result["audio_metrics"] = DEFAULT_AUDIO_METRICS.copy()
+        result["audio_metrics"]["error"] = str(e)
+        result["error"] = result["error"] or f"Audio analysis failed: {e}"
 
     # ── Video Analysis ────────────────────────────────────────────
     try:
@@ -312,7 +358,9 @@ def analyze_video(video_path: str) -> dict:
         }
 
     except Exception as e:
-        result["video_metrics"] = {"error": str(e), "traceback": traceback.format_exc()}
+        result["video_metrics"]["error"] = str(e)
+        result["video_metrics"]["traceback"] = traceback.format_exc()
+        result["error"] = result["error"] or f"Video analysis failed: {e}"
 
     # Cleanup
     try:
@@ -324,14 +372,26 @@ def analyze_video(video_path: str) -> dict:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print(json.dumps({"error": "No video path provided"}))
-        sys.exit(1)
+    try:
+        if len(sys.argv) < 2:
+            raise ValueError("No video path provided")
 
-    video_path = sys.argv[1]
-    if not os.path.exists(video_path):
-        print(json.dumps({"error": f"Video file not found: {video_path}"}))
-        sys.exit(1)
+        video_path = sys.argv[1]
+        if not os.path.exists(video_path):
+            raise FileNotFoundError(f"Video file not found: {video_path}")
 
-    output = analyze_video(video_path)
-    print(json.dumps(output, ensure_ascii=False))
+        output = analyze_video(video_path)
+        print(json.dumps(output, ensure_ascii=False))
+    except Exception as exc:
+        error_payload = {
+            "transcript": "",
+            "duration": 0.0,
+            "detected_language": None,
+            "language_probability": None,
+            "audio_metrics": DEFAULT_AUDIO_METRICS.copy(),
+            "video_metrics": DEFAULT_VIDEO_METRICS.copy(),
+            "error": str(exc),
+            "traceback": traceback.format_exc(),
+        }
+        print(json.dumps(error_payload, ensure_ascii=False))
+        sys.exit(1)
