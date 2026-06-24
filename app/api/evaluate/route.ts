@@ -79,8 +79,57 @@ export async function POST(req: NextRequest) {
   try {
     // Step 1: Python analysis
     const pythonStart = Date.now();
-    const analysisResult = await runPythonAnalysis(tempPath);
-    pythonMs = Date.now() - pythonStart;
+    // Run Python analysis but guard with a timeout to avoid hanging the request.
+    // If python analysis fails or times out, continue with conservative defaults
+    // so the LLM can still run (less accurate) instead of failing the whole request.
+    let analysisResult: any = null;
+    try {
+      const pythonPromise = runPythonAnalysis(tempPath);
+      analysisResult = await Promise.race([
+        pythonPromise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Python analysis timeout after 180000ms")), 180000)),
+      ]);
+      pythonMs = Date.now() - pythonStart;
+      console.log("[evaluate] Python analysis completed", { pythonMs });
+    } catch (pyErr) {
+      pythonMs = Date.now() - pythonStart;
+      console.error("[evaluate] Python analysis failed or timed out:", String(pyErr));
+      // Conservative fallback analysis result — usable by the LLM evaluator
+      analysisResult = {
+        transcript: "",
+        duration: 0,
+        detected_language: null,
+        audio_metrics: {
+          speech_rate_wpm: 0,
+          average_pause_duration: 0,
+          pause_frequency: 0,
+          filler_word_count: 0,
+          pitch_variance: 0,
+          pitch_mean_hz: 0,
+          energy_variance: 0,
+          energy_mean: 0,
+          monotony_score: 0,
+          speaking_consistency: 0,
+          total_words: 0,
+          audio_duration_seconds: 0,
+          error: String(pyErr),
+        },
+        video_metrics: {
+          face_visibility_percentage: 0,
+          eye_contact_percentage: 0,
+          head_movement_score: 0,
+          posture_stability_score: 0,
+          lighting_score: 0,
+          background_quality_score: 0,
+          distraction_score: 0,
+          frames_analyzed: 0,
+          face_detected_frames: 0,
+          error: String(pyErr),
+        },
+        error: String(pyErr),
+      } as any;
+      console.log("[evaluate] Continuing with fallback analysis result so LLM can run");
+    }
 
     const durationSeconds = normalizeDuration(
       analysisResult.duration,
@@ -107,15 +156,21 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Step 2: LLM evaluation
+    // Step 2: LLM evaluation (guarded by a timeout)
     const llmStart = Date.now();
-    const evaluation = await evaluateWithLLM(
+    console.log("[evaluate] Starting LLM evaluation");
+    const llmPromise = evaluateWithLLM(
       analysisResult.transcript,
       analysisResult.audio_metrics,
       analysisResult.video_metrics,
       durationSeconds
     );
+    const evaluation = await Promise.race([
+      llmPromise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("LLM evaluation timeout after 180000ms")), 180000)),
+    ]);
     llmMs = Date.now() - llmStart;
+    console.log("[evaluate] LLM evaluation completed", { llmMs });
 
     const result: FullEvaluation = {
       video_filename: file.name,

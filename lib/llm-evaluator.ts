@@ -158,6 +158,7 @@ async function callOllama(
   systemPrompt: string,
   userPrompt: string
 ): Promise<string> {
+  console.log('[llm-evaluator] callOllama: sending request to Ollama');
   const response = await fetch(`${OLLAMA_URL}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -183,6 +184,7 @@ async function callOllama(
   }
 
   const data = await response.json();
+  console.log('[llm-evaluator] callOllama: received response');
   return (
     data.message?.content ||
     data.response ||

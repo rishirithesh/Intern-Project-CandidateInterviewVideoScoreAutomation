@@ -111,6 +111,37 @@ def extract_audio_moviepy(video_path: str, audio_path: str):
 
 
 def analyze_video(video_path: str) -> dict:
+    # Early check: report missing optional dependencies to help debugging
+    missing = []
+    try:
+        import faster_whisper  # type: ignore
+    except Exception:
+        missing.append("faster_whisper")
+    try:
+        import librosa  # type: ignore
+    except Exception:
+        missing.append("librosa")
+    try:
+        import cv2  # type: ignore
+    except Exception:
+        missing.append("opencv-python (cv2)")
+    try:
+        import mediapipe  # type: ignore
+    except Exception:
+        missing.append("mediapipe")
+    try:
+        from moviepy.editor import VideoFileClip  # type: ignore
+    except Exception:
+        # moviepy not strictly required if ffmpeg is available
+        missing.append("moviepy (optional)")
+
+    import shutil as _shutil
+    ffmpeg_bin = _shutil.which("ffmpeg")
+    if not ffmpeg_bin:
+        missing.append("ffmpeg (binary)")
+
+    if missing:
+        print(json.dumps({"progress": "missing_dependencies", "missing": missing}), file=sys.stderr, flush=True)
     result = {
         "transcript": "",
         "duration": 0.0,
@@ -121,14 +152,17 @@ def analyze_video(video_path: str) -> dict:
 
     # ── Audio Extraction ──────────────────────────────────────────
     audio_path = tempfile.mktemp(suffix=".wav")
+    print(json.dumps({"progress": "start_audio_extraction"}), file=sys.stderr, flush=True)
     try:
         # Try ffmpeg first (most reliable cross-platform)
         try:
             result["duration"] = extract_audio_ffmpeg(video_path, audio_path)
+            print(json.dumps({"progress": "ffmpeg_extraction_done", "duration": result["duration"]}), file=sys.stderr, flush=True)
         except Exception as ffmpeg_err:
             # Fallback to MoviePy
             try:
                 result["duration"] = extract_audio_moviepy(video_path, audio_path)
+                print(json.dumps({"progress": "moviepy_extraction_done", "duration": result["duration"]}), file=sys.stderr, flush=True)
             except Exception as moviepy_err:
                 result["error"] = f"Audio extraction failed. ffmpeg: {ffmpeg_err} | moviepy: {moviepy_err}"
                 return result
@@ -137,10 +171,12 @@ def analyze_video(video_path: str) -> dict:
         return result
 
     # ── Transcription ─────────────────────────────────────────────
+    print(json.dumps({"progress": "start_transcription"}), file=sys.stderr, flush=True)
     try:
         from faster_whisper import WhisperModel
         model = WhisperModel("base", device="cpu", compute_type="int8")
         segments, info = model.transcribe(audio_path, beam_size=5)
+        print(json.dumps({"progress": "transcription_done", "language": info.language}), file=sys.stderr, flush=True)
         segments_list = list(segments)
         result["transcript"] = " ".join(s.text.strip() for s in segments_list).strip()
         result["detected_language"] = info.language
@@ -150,6 +186,7 @@ def analyze_video(video_path: str) -> dict:
         # Continue without transcript
 
     # ── Audio Analysis ────────────────────────────────────────────
+    print(json.dumps({"progress": "start_audio_analysis"}), file=sys.stderr, flush=True)
     try:
         import librosa
         import numpy as np
@@ -232,8 +269,10 @@ def analyze_video(video_path: str) -> dict:
         result["audio_metrics"] = DEFAULT_AUDIO_METRICS.copy()
         result["audio_metrics"]["error"] = str(e)
         result["error"] = result["error"] or f"Audio analysis failed: {e}"
+        print(json.dumps({"progress": "audio_analysis_failed", "error": str(e)}), file=sys.stderr, flush=True)
 
     # ── Video Analysis ────────────────────────────────────────────
+    print(json.dumps({"progress": "start_video_analysis"}), file=sys.stderr, flush=True)
     try:
         import cv2
         import mediapipe as mp
@@ -328,6 +367,8 @@ def analyze_video(video_path: str) -> dict:
 
         cap.release()
 
+        print(json.dumps({"progress": "video_analysis_done", "frames": sampled, "face_frames": face_detected_frames}), file=sys.stderr, flush=True)
+
         face_pct = (face_detected_frames / sampled * 100) if sampled > 0 else 0
         eye_pct = (eye_contact_frames / face_detected_frames * 100) if face_detected_frames > 0 else 0
         avg_lighting = float(sum(lighting_scores) / len(lighting_scores)) if lighting_scores else 5.0
@@ -361,6 +402,7 @@ def analyze_video(video_path: str) -> dict:
         result["video_metrics"]["error"] = str(e)
         result["video_metrics"]["traceback"] = traceback.format_exc()
         result["error"] = result["error"] or f"Video analysis failed: {e}"
+        print(json.dumps({"progress": "video_analysis_failed", "error": str(e)}), file=sys.stderr, flush=True)
 
     # Cleanup
     try:

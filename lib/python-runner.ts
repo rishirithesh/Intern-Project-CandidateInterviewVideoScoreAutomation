@@ -14,21 +14,42 @@ export async function runPythonAnalysis(
   async function runCommand(command: string): Promise<PythonAnalysisResult> {
     return new Promise((resolve, reject) => {
       const proc = spawn(command, [scriptPath, videoPath], {
+        // keep a long upper bound, but we'll manage a shorter watchdog below
         timeout: 1_200_000, // 20 min timeout
       });
 
       let stdout = "";
       let stderr = "";
 
+      console.log(`[python-runner] spawn ${command} ${scriptPath} ${videoPath}`);
+
       proc.stdout.on("data", (d: Buffer) => {
         stdout += d.toString();
+        // Stream partial output to server logs for debugging (trim large output)
+        try {
+          const s = d.toString();
+          console.log("[python-runner stdout]", s.slice(0, 2000));
+        } catch {}
       });
 
       proc.stderr.on("data", (d: Buffer) => {
         stderr += d.toString();
+        try {
+          const s = d.toString();
+          console.error("[python-runner stderr]", s.slice(0, 2000));
+        } catch {}
       });
 
+      // Watchdog: kill process if it exceeds 170s (a bit less than the route timeout)
+      const watchdog = setTimeout(() => {
+        try {
+          proc.kill("SIGKILL");
+        } catch {}
+        reject(new Error(`Python analysis killed after 170000ms timeout (watchdog)`));
+      }, 170_000);
+
       proc.on("close", (code, signal) => {
+        clearTimeout(watchdog);
         const parsePayload = (content: string) => {
           const jsonStart = content.indexOf("{");
           const jsonEnd = content.lastIndexOf("}");
