@@ -165,10 +165,10 @@ export async function POST(req: NextRequest) {
       analysisResult.video_metrics,
       durationSeconds
     );
-    const evaluation = await Promise.race([
+    const evaluation = (await Promise.race([
       llmPromise,
-      new Promise((_, reject) => setTimeout(() => reject(new Error("LLM evaluation timeout after 180000ms")), 180000)),
-    ]);
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("LLM evaluation timeout after 180000ms")), 180000)),
+    ])) as import("@/types/evaluation").EvaluationResult;
     llmMs = Date.now() - llmStart;
     console.log("[evaluate] LLM evaluation completed", { llmMs });
 

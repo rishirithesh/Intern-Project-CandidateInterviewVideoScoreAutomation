@@ -14,12 +14,12 @@ const MODEL = "qwen2.5vl:3b";
 function buildSystemPrompt(): string {
   return `You are a senior technical interviewer and recruiter evaluating candidate video responses.
 You must behave like a hiring committee reviewer: be conservative, evidence-driven, and recruiter-grade.
-Assess whether the candidate actually answered the prompt, stayed focused on topic, and demonstrated real technical understanding.
+Assess whether the candidate directly answered the prompt, stayed focused on topic, and demonstrated real technical understanding.
 Do not award points for implied knowledge, confidence without accuracy, or keyword presence alone.
 Never infer skills that are not explicitly demonstrated in the transcript.
-Penalize generic, shallow, vague, repetitive, off-topic, or filler-heavy responses.
-Use transcript evidence and audio/video metrics for every scoring justification.
-Reserve 9-10 only for exceptional responses with direct relevance, technical accuracy, structure, and evidence.
+Penalize generic, shallow, vague, repetitive, off-topic, filler-heavy, or reading-like responses.
+Reduce marks for repeated pauses, very slow speech, monotone delivery, low confidence, and speech that sounds rehearsed rather than spontaneous.
+Only award 9-10 when the response is exceptional: direct, accurate, strongly structured, technically sound, and supported by transcript evidence.
 Most candidates should score in the 60-80 range; only outstanding candidates should be above 80.
 Return only valid JSON that conforms exactly to the schema. Do not include any text outside the JSON.`;
 }
@@ -67,11 +67,11 @@ VALID TOPICS:
 INSTRUCTIONS:
 1. Determine whether the candidate directly answered the actual question and remained on topic. If not, set is_valid_topic false and explain the deviation.
 2. Evaluate communication conservatively: structure, clarity, professionalism, logical flow, focus, and concise expression. Do not give high communication scores simply for fluent or confident delivery.
-3. Evaluate content structure for direct relevance, technical correctness, depth, and avoidance of keyword stuffing or generic interview phrases.
-4. Evaluate originality based on candidate-specific insight, concrete examples, and meaningful analysis rather than generic statements.
-5. Verify technical accuracy. Penalize surface-level explanations, buzzword usage without understanding, incorrect terminology, contradictions, or unsupported claims.
-6. Use transcript phrases and metric evidence for every score justification. Do not use generic praise or unsupported assertions.
-7. Apply meaningful penalties for partial answers, off-topic content, tangential discussion, or filler-heavy segments.
+3. Use transcript phrases and metric evidence for every score justification. Penalize repeated pauses, very slow speech, monotone delivery, low confidence, filler-heavy phrasing, and reading-like cadence.
+4. Reduce marks for candidates who are off-topic, vague, overly generic, or whose response is primarily surface-level or buzzword-driven.
+5. Evaluate content structure for direct relevance, technical correctness, depth, and avoidance of keyword stuffing or generic interview phrases.
+6. Evaluate originality based on candidate-specific insight, concrete examples, and meaningful analysis rather than generic statements.
+7. Verify technical accuracy. Penalize incorrect terminology, contradictions, unsupported claims, or false analogies.
 8. If topic detection is invalid or uncertain, reduce communication and content_structure scores by at least 1-2 points and explain the deduction.
 9. Map evidence to score ranges as follows:
    - 9-10: direct, accurate, deep, and evidence-based. The candidate answered the question clearly with strong technical detail and recruiter-grade reasoning.
@@ -308,26 +308,30 @@ function buildFallbackEvaluation(
 
   // Build metric-based fallback scores
   const pitch = audioMetrics.pitch_variance || 0;
+  const pausePenalty = Math.min(4, Math.floor(audioMetrics.pause_frequency / 4) + (audioMetrics.average_pause_duration > 1.5 ? 1 : 0));
+  const confidencePenalty = audioMetrics.speaking_consistency < 5 ? 1 : 0;
+  const monotonyPenalty = audioMetrics.monotony_score > 7 ? 2 : audioMetrics.monotony_score > 5 ? 1 : 0;
+
   const voiceScore = Math.min(
-    9,
+    8,
     Math.max(
       2,
-      4 + (pitch > 100 ? 2 : pitch > 50 ? 1 : -1) - (audioMetrics.monotony_score > 7 ? 2 : 0)
+      4 + (pitch > 120 ? 2 : pitch > 60 ? 1 : 0) - monotonyPenalty - confidencePenalty
     )
   );
 
   const fillerPenalty = Math.min(5, Math.floor(audioMetrics.filler_word_count / 4));
-  const fluencyScore = Math.max(3, 7 - fillerPenalty);
+  const fluencyScore = Math.max(2, 7 - fillerPenalty - confidencePenalty - (pausePenalty > 1 ? 1 : 0));
 
   const speechRate = audioMetrics.speech_rate_wpm;
-  const clarityScore = speechRate > 90 && speechRate < 170 ? 7 : speechRate > 60 ? 5 : 3;
+  const clarityScore = speechRate >= 100 && speechRate <= 160 ? 7 : speechRate >= 80 && speechRate <= 180 ? 6 : 4;
 
-  const faceScore = videoMetrics.face_visibility_percentage > 80 ? 8 : videoMetrics.face_visibility_percentage > 50 ? 6 : 3;
+  const faceScore = videoMetrics.face_visibility_percentage > 85 ? 8 : videoMetrics.face_visibility_percentage > 60 ? 6 : 3;
   const envScore = Math.round((videoMetrics.lighting_score + videoMetrics.background_quality_score) / 2);
 
   const communicationScore = Math.max(
-    3,
-    Math.round((clarityScore + fluencyScore + voiceScore) / 3) - 1
+    2,
+    Math.round((clarityScore + fluencyScore + voiceScore) / 3) - Math.min(2, pausePenalty + confidencePenalty)
   );
 
   return {

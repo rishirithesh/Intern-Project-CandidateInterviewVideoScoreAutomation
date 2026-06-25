@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import BrandingShell from "@/components/ui/branding-shell";
 import BrandingSidebar from "@/components/ui/branding-sidebar";
@@ -115,7 +115,56 @@ function Section({ title, children, defaultOpen = true }: { title: string; child
 
 export default function ResultsPage() {
   const [data, setData] = useState<FullEvaluation | null>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const reportRef = useRef<HTMLDivElement | null>(null);
   const router = useRouter();
+
+  const downloadPdf = useCallback(async () => {
+    if (!data || !reportRef.current) return;
+    setIsDownloading(true);
+    try {
+      const domToImage = await import("dom-to-image-more");
+      const { jsPDF } = await import("jspdf");
+      const element = reportRef.current;
+      const canvas = await domToImage.toCanvas(element, {
+        bgcolor: "#020617",
+        cacheBust: true,
+        width: element.scrollWidth,
+        height: element.scrollHeight,
+        style: {
+          transform: "scale(1)",
+          transformOrigin: "top left",
+          backgroundColor: "#020617",
+        },
+        filter: (node) => {
+          const htmlNode = node as HTMLElement;
+          if (htmlNode && htmlNode.tagName === "INPUT") return true;
+          return true;
+        },
+      });
+
+      const imgData = canvas.toDataURL("image/png");
+      const pdf = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const totalPages = Math.ceil(pdfHeight / pageHeight);
+
+      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
+      for (let page = 1; page < totalPages; page += 1) {
+        pdf.addPage();
+        pdf.addImage(imgData, "PNG", 0, -page * pageHeight, pdfWidth, pdfHeight);
+      }
+
+      const filename = `${data.video_filename.replace(/\.[^/.]+$/, "") || "evaluation-report"}.pdf`;
+      pdf.save(filename);
+    } catch (err) {
+      console.error(err);
+      window.alert("Unable to generate PDF. Please use your browser's print dialog or try again.");
+    } finally {
+      setIsDownloading(false);
+    }
+  }, [data]);
 
   useEffect(() => {
     // Load session-only data on the client to avoid SSR/CSR hydration mismatch
@@ -182,7 +231,7 @@ export default function ResultsPage() {
     <BrandingShell
       headerLabel="Evaluation Results"
     >
-      <div className="grid gap-8 xl:grid-cols-[1fr_280px]">
+      <div ref={reportRef} className="grid gap-8 xl:grid-cols-[1fr_280px]">
         <div className="space-y-6">
           <div className="rounded-[32px] border border-slate-800/80 bg-slate-950/60 p-6 shadow-xl shadow-slate-950/20">
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -194,6 +243,13 @@ export default function ResultsPage() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
+                <button
+                  onClick={() => downloadPdf()}
+                  disabled={isDownloading}
+                  className="inline-flex items-center justify-center rounded-full border border-slate-700 bg-slate-900/90 px-4 py-2 text-sm text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isDownloading ? "Preparing PDF..." : "Download PDF"}
+                </button>
                 <button
                   onClick={() => router.push("/")}
                   className="inline-flex items-center justify-center rounded-full border border-slate-700 bg-slate-900/90 px-4 py-2 text-sm text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
