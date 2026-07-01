@@ -12,9 +12,30 @@ import warnings
 import tempfile
 import traceback
 import shutil
+import signal
 
 warnings.filterwarnings("ignore")
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
+
+# Track what stage we're at for graceful shutdown
+CURRENT_STAGE = "init"
+PARTIAL_RESULT = None
+
+def timeout_handler(signum, frame):
+    """Handle timeout signal gracefully"""
+    global PARTIAL_RESULT
+    sys.stderr.write(f"\n[TIMEOUT] Process interrupted at stage: {CURRENT_STAGE}\n")
+    sys.stderr.flush()
+    if PARTIAL_RESULT:
+        print(json.dumps(PARTIAL_RESULT, ensure_ascii=False))
+    sys.exit(1)
+
+# Set timeout handler for SIGALRM (on Unix) and SIGTERM
+signal.signal(signal.SIGTERM, timeout_handler)
+try:
+    signal.signal(signal.SIGALRM, timeout_handler)
+except AttributeError:
+    pass  # SIGALRM not available on Windows
 
 DEFAULT_AUDIO_METRICS = {
     "speech_rate_wpm": 0.0,
@@ -111,6 +132,9 @@ def extract_audio_moviepy(video_path: str, audio_path: str):
 
 
 def analyze_video(video_path: str) -> dict:
+    global CURRENT_STAGE, PARTIAL_RESULT
+    CURRENT_STAGE = "analyze_video_init"
+    
     # Early check: report missing optional dependencies to help debugging
     missing = []
     try:
@@ -142,6 +166,7 @@ def analyze_video(video_path: str) -> dict:
 
     if missing:
         print(json.dumps({"progress": "missing_dependencies", "missing": missing}), file=sys.stderr, flush=True)
+    
     result = {
         "transcript": "",
         "duration": 0.0,
@@ -149,9 +174,11 @@ def analyze_video(video_path: str) -> dict:
         "video_metrics": DEFAULT_VIDEO_METRICS.copy(),
         "error": None
     }
+    PARTIAL_RESULT = result
 
     # ── Audio Extraction ──────────────────────────────────────────
     audio_path = tempfile.mktemp(suffix=".wav")
+    CURRENT_STAGE = "audio_extraction"
     print(json.dumps({"progress": "start_audio_extraction"}), file=sys.stderr, flush=True)
     try:
         # Try ffmpeg first (most reliable cross-platform)
@@ -171,6 +198,7 @@ def analyze_video(video_path: str) -> dict:
         return result
 
     # ── Transcription ─────────────────────────────────────────────
+    CURRENT_STAGE = "transcription"
     print(json.dumps({"progress": "start_transcription"}), file=sys.stderr, flush=True)
     try:
         from faster_whisper import WhisperModel
@@ -186,6 +214,7 @@ def analyze_video(video_path: str) -> dict:
         # Continue without transcript
 
     # ── Audio Analysis ────────────────────────────────────────────
+    CURRENT_STAGE = "audio_analysis"
     print(json.dumps({"progress": "start_audio_analysis"}), file=sys.stderr, flush=True)
     try:
         import librosa
@@ -265,13 +294,16 @@ def analyze_video(video_path: str) -> dict:
             "total_words": word_count,
             "audio_duration_seconds": round(duration, 1)
         }
+        PARTIAL_RESULT = result
     except Exception as e:
         result["audio_metrics"] = DEFAULT_AUDIO_METRICS.copy()
         result["audio_metrics"]["error"] = str(e)
         result["error"] = result["error"] or f"Audio analysis failed: {e}"
+        PARTIAL_RESULT = result
         print(json.dumps({"progress": "audio_analysis_failed", "error": str(e)}), file=sys.stderr, flush=True)
 
     # ── Video Analysis ────────────────────────────────────────────
+    CURRENT_STAGE = "video_analysis"
     print(json.dumps({"progress": "start_video_analysis"}), file=sys.stderr, flush=True)
     try:
         import cv2
@@ -397,10 +429,13 @@ def analyze_video(video_path: str) -> dict:
             "frames_analyzed": sampled,
             "face_detected_frames": face_detected_frames
         }
+        PARTIAL_RESULT = result
+        CURRENT_STAGE = "complete"
 
     except Exception as e:
         result["video_metrics"]["error"] = str(e)
         result["video_metrics"]["traceback"] = traceback.format_exc()
+        PARTIAL_RESULT = result
         result["error"] = result["error"] or f"Video analysis failed: {e}"
         print(json.dumps({"progress": "video_analysis_failed", "error": str(e)}), file=sys.stderr, flush=True)
 

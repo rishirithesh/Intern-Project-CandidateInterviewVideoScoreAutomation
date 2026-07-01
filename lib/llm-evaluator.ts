@@ -9,7 +9,8 @@ import type {
 } from "@/types/evaluation";
 
 const OLLAMA_URL = process.env.OLLAMA_URL || "http://localhost:11434";
-const MODEL = "qwen2.5vl:3b";
+const MODEL = process.env.OLLAMA_MODEL || "qwen2.5vl:3b";
+const USE_CPU_ONLY = process.env.OLLAMA_CPU_ONLY === "true";
 
 function buildSystemPrompt(): string {
   return `You are a senior technical interviewer and recruiter evaluating candidate video responses.
@@ -158,11 +159,11 @@ async function callOllama(
   systemPrompt: string,
   userPrompt: string
 ): Promise<string> {
-  console.log('[llm-evaluator] callOllama: sending request to Ollama');
-  const response = await fetch(`${OLLAMA_URL}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+  console.log('[llm-evaluator] callOllama: sending request to Ollama', { model: MODEL, url: OLLAMA_URL });
+  
+  try {
+    // Ollama request body
+    const requestBody = {
       model: MODEL,
       messages: [
         { role: "system", content: systemPrompt },
@@ -170,27 +171,46 @@ async function callOllama(
       ],
       stream: false,
       options: {
-        temperature: 0.0,
+        temperature: 0.0, // Deterministic scoring: same score on re-evaluation
         top_p: 0.9,
         num_predict: 2000,
         repetition_penalty: 1.1,
+        // Disable GPU inference if environment variable is set to avoid timeouts
+        ...(USE_CPU_ONLY && { numa: false, num_thread: 4 }),
       },
-    }),
-    signal: AbortSignal.timeout(180_000),
-  });
+    };
 
-  if (!response.ok) {
-    throw new Error(`Ollama error ${response.status}: ${await response.text()}`);
+    const response = await fetch(`${OLLAMA_URL}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(120_000), // 2 min timeout
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Ollama HTTP ${response.status}: ${error.slice(0, 200)}`);
+    }
+
+    const data = await response.json();
+    console.log('[llm-evaluator] callOllama: received response');
+    
+    const content = 
+      data.message?.content ||
+      data.response ||
+      data.output?.[0]?.content ||
+      "";
+    
+    if (!content.trim()) {
+      throw new Error("Ollama returned empty response");
+    }
+    
+    return content;
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('[llm-evaluator] callOllama error:', msg);
+    throw error;
   }
-
-  const data = await response.json();
-  console.log('[llm-evaluator] callOllama: received response');
-  return (
-    data.message?.content ||
-    data.response ||
-    data.output?.[0]?.content ||
-    ""
-  );
 }
 
 function extractJSON(raw: string): string {

@@ -16,6 +16,8 @@ const STAGES = [
 ];
 
 const MAX_VIDEO_BYTES = 1.5 * 1024 * 1024 * 1024; // 1.5 GB
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
+const API_ENDPOINT = API_BASE_URL ? `${API_BASE_URL}/api/evaluate` : "/api/evaluate";
 
 export default function HomePage() {
   const [state, setState] = useState<UploadState>("idle");
@@ -85,7 +87,7 @@ export default function HomePage() {
     formData.append("video", file);
 
     try {
-      const res = await fetch("/api/evaluate", { method: "POST", body: formData });
+      const res = await fetch(API_ENDPOINT, { method: "POST", body: formData });
       if (progressRef.current) clearTimeout(progressRef.current);
       setProgress(100);
 

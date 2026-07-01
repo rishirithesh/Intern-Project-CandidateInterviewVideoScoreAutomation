@@ -14,21 +14,22 @@ export async function runPythonAnalysis(
   async function runCommand(command: string): Promise<PythonAnalysisResult> {
     return new Promise((resolve, reject) => {
       const proc = spawn(command, [scriptPath, videoPath], {
-        // keep a long upper bound, but we'll manage a shorter watchdog below
-        timeout: 1_200_000, // 20 min timeout
+        timeout: 180_000, // 3 min hard timeout
       });
 
       let stdout = "";
       let stderr = "";
 
-      console.log(`[python-runner] spawn ${command} ${scriptPath} ${videoPath}`);
+      console.log(`[python-runner] spawn ${command} ${scriptPath} "${videoPath}"`);
 
       proc.stdout.on("data", (d: Buffer) => {
         stdout += d.toString();
         // Stream partial output to server logs for debugging (trim large output)
         try {
           const s = d.toString();
-          console.log("[python-runner stdout]", s.slice(0, 2000));
+          if (s.includes("progress")) {
+            console.log("[python-runner progress]", s.slice(0, 500));
+          }
         } catch {}
       });
 
@@ -36,17 +37,19 @@ export async function runPythonAnalysis(
         stderr += d.toString();
         try {
           const s = d.toString();
-          console.error("[python-runner stderr]", s.slice(0, 2000));
+          if (s.includes("progress") || s.includes("error") || s.includes("Error")) {
+            console.log("[python-runner]", s.slice(0, 500));
+          }
         } catch {}
       });
 
-      // Watchdog: kill process if it exceeds 170s (a bit less than the route timeout)
+      // Watchdog: kill process if it exceeds 175s (gives time for cleanup, less than 180s route timeout)
       const watchdog = setTimeout(() => {
         try {
           proc.kill("SIGKILL");
         } catch {}
-        reject(new Error(`Python analysis killed after 170000ms timeout (watchdog)`));
-      }, 170_000);
+        reject(new Error(`Python analysis process killed by watchdog after 175000ms`));
+      }, 175_000);
 
       proc.on("close", (code, signal) => {
         clearTimeout(watchdog);
@@ -58,39 +61,64 @@ export async function runPythonAnalysis(
           }
           const jsonStr = content.slice(jsonStart, jsonEnd + 1);
           try {
-            return JSON.parse(jsonStr) as PythonAnalysisResult;
-          } catch {
-            return null;
+            const parsed = JSON.parse(jsonStr);
+            console.log("[python-runner] Successfully parsed JSON from output");
+            return parsed as PythonAnalysisResult;
+          } catch (e) {
+            const err = String(e);
+            console.warn("[python-runner] JSON parse error:", err.slice(0, 150));
+            // Try cleaning up common issues
+            try {
+              const cleaned = jsonStr
+                .replace(/,\s*([\}\]])/g, "$1") // trailing commas
+                .replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)(\s*:)/g, '$1"$2"$3') // unquoted keys
+                .replace(/'/g, '"'); // single quotes to double
+              const parsed = JSON.parse(cleaned);
+              console.log("[python-runner] JSON parse succeeded after cleanup");
+              return parsed as PythonAnalysisResult;
+            } catch {
+              console.warn("[python-runner] Cleanup failed, giving up on this output");
+              return null;
+            }
           }
         };
 
+        // Try stdout first
         const stdoutResult = parsePayload(stdout);
         if (stdoutResult) {
+          console.log("[python-runner] Successfully parsed stdout result");
           resolve(stdoutResult);
           return;
         }
 
+        // Try stderr
         const stderrResult = parsePayload(stderr);
         if (stderrResult) {
+          console.log("[python-runner] Successfully parsed stderr result");
           resolve(stderrResult);
           return;
         }
 
+        // Neither worked
         if (!stdout.trim() && !stderr.trim()) {
-          reject(new Error(`Python analysis produced no output. command=${command} exit=${code ?? signal}.`));
+          reject(new Error(`Python script produced no output (exit=${code} signal=${signal})`));
           return;
         }
 
-        const message = `Python analysis failed: command=${command} exit=${code ?? signal}. stderr=${stderr.slice(0, 500)} stdout=${stdout.slice(0, 500)}`;
+        const stderrSnip = stderr.slice(0, 300).trim();
+        const stdoutSnip = stdout.slice(0, 300).trim();
+        const message = `Python analysis failed: exit=${code} signal=${signal}. stderr="${stderrSnip}" stdout="${stdoutSnip}"`;
+        
         if (code !== 0) {
           reject(new Error(message));
           return;
         }
 
-        reject(new Error(`No JSON found in Python output. ${message}`));
+        reject(new Error(`No valid JSON found in Python output. ${message}`));
       });
 
       proc.on("error", (err) => {
+        clearTimeout(watchdog);
         reject(err);
       });
     });
