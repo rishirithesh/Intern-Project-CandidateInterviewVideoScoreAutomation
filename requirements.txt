@@ -1,0 +1,6 @@
+faster-whisper
+librosa
+numpy
+opencv-python
+mediapipe
+moviepy

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import BrandingShell from "@/components/ui/branding-shell";
 import BrandingSidebar from "@/components/ui/branding-sidebar";
@@ -102,7 +102,7 @@ function Section({ title, children, defaultOpen = true }: { title: string; child
     <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
       <button onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between p-5 text-left hover:bg-slate-800/50 transition-colors">
-        <h2 className="font-bold text-white">{title}</h2>
+        <h2 className="font-semibold text-white">{title}</h2>
         <svg className={`w-5 h-5 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`}
           fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -115,7 +115,56 @@ function Section({ title, children, defaultOpen = true }: { title: string; child
 
 export default function ResultsPage() {
   const [data, setData] = useState<FullEvaluation | null>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const reportRef = useRef<HTMLDivElement | null>(null);
   const router = useRouter();
+
+  const downloadPdf = useCallback(async () => {
+    if (!data || !reportRef.current) return;
+    setIsDownloading(true);
+    try {
+      const domToImage = await import("dom-to-image-more");
+      const { jsPDF } = await import("jspdf");
+      const element = reportRef.current;
+      const canvas = await domToImage.toCanvas(element, {
+        bgcolor: "#020617",
+        cacheBust: true,
+        width: element.scrollWidth,
+        height: element.scrollHeight,
+        style: {
+          transform: "scale(1)",
+          transformOrigin: "top left",
+          backgroundColor: "#020617",
+        },
+        filter: (node) => {
+          const htmlNode = node as HTMLElement;
+          if (htmlNode && htmlNode.tagName === "INPUT") return true;
+          return true;
+        },
+      });
+
+      const imgData = canvas.toDataURL("image/png");
+      const pdf = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const totalPages = Math.ceil(pdfHeight / pageHeight);
+
+      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
+      for (let page = 1; page < totalPages; page += 1) {
+        pdf.addPage();
+        pdf.addImage(imgData, "PNG", 0, -page * pageHeight, pdfWidth, pdfHeight);
+      }
+
+      const filename = `${data.video_filename.replace(/\.[^/.]+$/, "") || "evaluation-report"}.pdf`;
+      pdf.save(filename);
+    } catch (err) {
+      console.error(err);
+      window.alert("Unable to generate PDF. Please use your browser's print dialog or try again.");
+    } finally {
+      setIsDownloading(false);
+    }
+  }, [data]);
 
   useEffect(() => {
     // Load session-only data on the client to avoid SSR/CSR hydration mismatch
@@ -144,6 +193,16 @@ export default function ResultsPage() {
   const { evaluation: ev, audio_metrics: am, video_metrics: vm } = data;
   const { scores, total_score, final_decision, topic_detection: td } = ev;
 
+  const formatDuration = (s: number) => {
+    const m = Math.floor(s / 60);
+    const sec = Math.round(s % 60);
+    return `${m}m ${sec}s`;
+  };
+
+  const durationLabel = Number.isFinite(data.duration_seconds) && data.duration_seconds > 0
+    ? formatDuration(data.duration_seconds)
+    : "N/A";
+
   const decisionColors = {
     SELECTED: "bg-emerald-500 text-white border-emerald-400",
     "MANUAL REVIEW": "bg-amber-500 text-black border-amber-400",
@@ -168,35 +227,36 @@ export default function ResultsPage() {
     { key: "time_management", name: "Time Management", icon: "⏱️" },
   ] as const;
 
-  const formatDuration = (s: number) => {
-    const m = Math.floor(s / 60);
-    const sec = Math.round(s % 60);
-    return `${m}m ${sec}s`;
-  };
-
   return (
     <BrandingShell
       headerLabel="Evaluation Results"
     >
-      <div className="grid gap-8 xl:grid-cols-[1fr_280px]">
+      <div ref={reportRef} className="grid gap-8 xl:grid-cols-[1fr_280px]">
         <div className="space-y-6">
           <div className="rounded-[32px] border border-slate-800/80 bg-slate-950/60 p-6 shadow-xl shadow-slate-950/20">
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div>
                 <div className="text-xs uppercase tracking-[0.24em] text-slate-500">{data.video_filename}</div>
-                <h1 className="mt-3 text-3xl font-bold text-white">Evaluation summary</h1>
+                <h1 className="mt-3 text-3xl font-semibold text-white">Evaluation summary</h1>
                 <p className="mt-2 text-sm leading-6 text-slate-400">
                   Detailed AI-powered review of candidate video performance and behavior.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <button
+                  onClick={() => downloadPdf()}
+                  disabled={isDownloading}
+                  className="inline-flex items-center justify-center rounded-full border border-slate-700 bg-slate-900/90 px-4 py-2 text-sm text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isDownloading ? "Preparing PDF..." : "Download PDF"}
+                </button>
+                <button
                   onClick={() => router.push("/")}
                   className="inline-flex items-center justify-center rounded-full border border-slate-700 bg-slate-900/90 px-4 py-2 text-sm text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
                 >
                   New Evaluation
                 </button>
-                <span className={`inline-flex items-center rounded-full border px-3 py-2 text-xs font-bold ${decisionColors[final_decision]}`}>
+                <span className={`inline-flex items-center rounded-full border px-3 py-2 text-xs font-semibold ${decisionColors[final_decision]}`}>
                   {final_decision}
                 </span>
               </div>
@@ -227,15 +287,15 @@ export default function ResultsPage() {
                   </text>
                 </svg>
               </div>
-              <span className={`px-4 py-1.5 rounded-full text-sm font-bold border ${decisionColors[final_decision]}`}>
+              <span className={`px-4 py-1.5 rounded-full text-sm font-semibold border ${decisionColors[final_decision]}`}>
                 {final_decision}
               </span>
             </div>
 
             {/* Candidate summary */}
             <div className="flex-1">
-              <div className="text-xs text-slate-500 font-semibold uppercase tracking-widest mb-1">Detected Topic</div>
-              <h1 className="text-xl font-bold text-white mb-1">{td.topic}</h1>
+              <div className="text-xs text-slate-500 font-medium uppercase tracking-[0.14em] mb-1">Detected topic</div>
+              <h2 className="text-xl font-semibold text-white mb-1">{td.topic}</h2>
               <div className="flex items-center gap-2 mb-4">
                 <div className="h-1.5 w-24 bg-slate-800 rounded-full overflow-hidden">
                   <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${td.confidence * 100}%` }} />
@@ -251,15 +311,15 @@ export default function ResultsPage() {
               <div className="grid grid-cols-3 gap-3">
                 <div className="bg-slate-900/50 rounded-xl p-3">
                   <div className="text-xs text-slate-500 mb-0.5">Duration</div>
-                  <div className="font-mono font-bold text-white">{formatDuration(data.duration_seconds)}</div>
+                  <div className="font-mono font-semibold text-white">{durationLabel}</div>
                 </div>
                 <div className="bg-slate-900/50 rounded-xl p-3">
                   <div className="text-xs text-slate-500 mb-0.5">Words</div>
-                  <div className="font-mono font-bold text-white">{am.total_words}</div>
+                  <div className="font-mono font-semibold text-white">{am.total_words}</div>
                 </div>
                 <div className="bg-slate-900/50 rounded-xl p-3">
                   <div className="text-xs text-slate-500 mb-0.5">Speech Rate</div>
-                  <div className="font-mono font-bold text-white">{am.speech_rate_wpm} WPM</div>
+                  <div className="font-mono font-semibold text-white">{am.speech_rate_wpm} WPM</div>
                 </div>
               </div>
             </div>
@@ -292,15 +352,15 @@ export default function ResultsPage() {
             ))}
           </div>
           <div className="mt-4 flex justify-between items-center p-4 bg-slate-800 rounded-xl">
-            <span className="font-bold text-white">Total Score</span>
-            <span className="font-mono text-2xl font-black text-white">{total_score} <span className="text-slate-500 text-base">/ 90</span></span>
+            <span className="font-semibold text-white">Total Score</span>
+            <span className="font-mono text-2xl font-semibold text-white">{total_score} <span className="text-slate-500 text-base">/ 90</span></span>
           </div>
         </Section>
 
         {/* Strengths, Weaknesses, Suggestions */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="bg-emerald-950/20 border border-emerald-900 rounded-2xl p-5">
-            <h3 className="font-bold text-emerald-400 mb-3 flex items-center gap-2">
+            <h3 className="font-semibold text-emerald-400 mb-3 flex items-center gap-2">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
@@ -317,7 +377,7 @@ export default function ResultsPage() {
           </div>
 
           <div className="bg-red-950/20 border border-red-900 rounded-2xl p-5">
-            <h3 className="font-bold text-red-400 mb-3 flex items-center gap-2">
+            <h3 className="font-semibold text-red-400 mb-3 flex items-center gap-2">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
@@ -334,7 +394,7 @@ export default function ResultsPage() {
           </div>
 
           <div className="bg-indigo-950/20 border border-indigo-900 rounded-2xl p-5">
-            <h3 className="font-bold text-indigo-400 mb-3 flex items-center gap-2">
+            <h3 className="font-semibold text-indigo-400 mb-3 flex items-center gap-2">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
               </svg>
@@ -354,11 +414,11 @@ export default function ResultsPage() {
         {/* Communication & Content Analysis */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <h3 className="font-bold text-white mb-3">Communication Analysis</h3>
+            <h3 className="font-semibold text-white mb-3">Communication Analysis</h3>
             <p className="text-sm text-slate-300 leading-relaxed">{ev.communication_analysis}</p>
           </div>
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <h3 className="font-bold text-white mb-3">Content Analysis</h3>
+            <h3 className="font-semibold text-white mb-3">Content Analysis</h3>
             <p className="text-sm text-slate-300 leading-relaxed">{ev.content_analysis}</p>
           </div>
         </div>
@@ -432,7 +492,7 @@ export default function ResultsPage() {
                 ].map(([k, v]) => (
                   <div key={String(k)} className="bg-slate-800 rounded-xl p-3">
                     <div className="text-xs text-slate-500">{k}</div>
-                    <div className="font-mono font-bold text-white">{v}</div>
+                    <div className="font-mono font-semibold text-white">{v}</div>
                   </div>
                 ))}
               </div>
@@ -454,25 +514,25 @@ export default function ResultsPage() {
         <Section title="Raw AI Output (Debug)" defaultOpen={false}>
           <div className="space-y-4">
             <div>
-              <div className="text-xs font-semibold text-indigo-400 mb-2">System Prompt</div>
+              <div className="text-xs font-medium text-indigo-400 mb-2">System prompt</div>
               <pre className="bg-slate-800 rounded-xl p-4 text-xs text-slate-300 overflow-x-auto whitespace-pre-wrap max-h-32 overflow-y-auto">
                 {ev.raw_ai_output.system_prompt}
               </pre>
             </div>
             <div>
-              <div className="text-xs font-semibold text-indigo-400 mb-2">User Prompt (truncated)</div>
+              <div className="text-xs font-medium text-indigo-400 mb-2">User prompt (truncated)</div>
               <pre className="bg-slate-800 rounded-xl p-4 text-xs text-slate-300 overflow-x-auto whitespace-pre-wrap max-h-48 overflow-y-auto">
                 {ev.raw_ai_output.user_prompt.slice(0, 2000)}{ev.raw_ai_output.user_prompt.length > 2000 ? "\n...[truncated]" : ""}
               </pre>
             </div>
             <div>
-              <div className="text-xs font-semibold text-amber-400 mb-2">Raw Qwen Response</div>
+              <div className="text-xs font-medium text-amber-400 mb-2">Raw Qwen response</div>
               <pre className="bg-slate-800 rounded-xl p-4 text-xs text-slate-300 overflow-x-auto whitespace-pre-wrap max-h-64 overflow-y-auto">
                 {ev.raw_ai_output.raw_response || "(empty)"}
               </pre>
             </div>
             <div>
-              <div className="text-xs font-semibold text-emerald-400 mb-2">Parsed JSON</div>
+              <div className="text-xs font-medium text-emerald-400 mb-2">Parsed JSON</div>
               <pre className="bg-slate-800 rounded-xl p-4 text-xs text-slate-300 overflow-x-auto whitespace-pre-wrap max-h-64 overflow-y-auto">
                 {JSON.stringify(ev.raw_ai_output.parsed_json, null, 2) || "(null)"}
               </pre>

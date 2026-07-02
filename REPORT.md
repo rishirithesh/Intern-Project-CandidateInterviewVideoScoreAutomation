@@ -1,294 +1,275 @@
-# VidEval / Agilisium-VidEval Project Report
+# Internship Project Report
 
-## Project Summary
-
-VidEval is a full-stack candidate video evaluation platform that combines multimedia analysis and local LLM reasoning. It allows a user to upload a candidate presentation video, analyzes the audio and video content, extracts a transcript, computes objective metrics, and uses a local generative AI model to produce a structured evaluation report.
-
-The application is designed as a self-hosted assessment tool for candidates presenting on AI, healthcare, or life sciences topics. The system is structured to generate quantitative scores, evidence-backed observations, and a final hiring recommendation.
+## Agilisium Internship | May 15 – July 3, 2026
 
 ---
 
-## Key Goals and Idea
-    
-- Provide a single-user candidate assessment workflow from video upload to final recommendation.
-- Use local analysis pipelines and local model inference instead of external cloud evaluation APIs.
-- Evaluate both objective signal metrics and semantic content quality.
-- Output a structured JSON rubric allowing the frontend to render a polished report.
-- Support evaluation across communication, speech quality, presentation professionalism, and time management.
+## Table of Contents
+1. Executive Summary
+2. Internship Context & Objectives
+3. Internship Timeline
+4. Early Productivity Automation Tools
+5. Project 1: VidEval — Candidate Video Evaluation Platform
+6. Project 2: Agilisium LMS — Learning Management System
+7. Technology Stack
+8. System Architecture Summary
+9. Deliverables & Feature Highlights
+10. Challenges and Resolutions
+11. Key Learnings
+12. Future Enhancements
+13. Conclusion
 
 ---
 
-## Tech Stack
+## Executive Summary
+
+This report documents the full internship experience from **May 15 to July 3, 2026**. During the internship, I delivered:
+- small automation tools for Excel and sheet processing,
+- the first major project: **VidEval**, a candidate video evaluation platform,
+- the second major project: **Agilisium LMS**, a learning management system concept and prototype.
+
+The internship focused on rapid automation, full-stack development, AI-assisted evaluation, and enterprise learning workflows. The final deliverables include a polished prototype for candidate evaluation and a complete architectural design for an LMS with role-based access control.
+
+---
+
+## Internship Context & Objectives
+
+### Objectives
+- Build practical automation tools to reduce manual effort.
+- Develop production-quality projects with clean architecture.
+- Use modern full-stack technologies and AI-assisted workflows.
+- Document project scope, timeline, and deliverables clearly.
+
+### Scope of work
+- **Week 1**: Productivity automation for Excel and spreadsheet-based processes.
+- **Weeks 2–4**: Design, build, and test the first main project, VidEval.
+- **Weeks 5–7**: Architect and prototype the second project, Agilisium LMS.
+
+---
+
+## Internship Timeline
+
+| Phase | Dates | Focus |
+|---|---|---|
+| 1 | May 15 – May 21 | Excel automation, data cleanup, and productivity tooling |
+| 2 | May 22 – June 4 | VidEval project planning, development, and validation |
+| 3 | June 5 – June 11 | VidEval finalization, testing, and documentation |
+| 4 | June 12 – June 24 | Agilisium LMS architecture, role design, and feature planning |
+| 5 | June 25 – July 3 | LMS prototyping, final report, and deployment planning |
+
+### Detailed timeline
+- **May 15 – May 18**: Collected requirements, analyzed current manual workflows, and defined automation targets.
+- **May 19 – May 21**: Built Excel/Sheets automation scripts for filtering, formatting, and summary reports.
+- **May 22 – May 27**: Initiated VidEval project setup, defined architecture, and integrated frontend/backend flows.
+- **May 28 – June 4**: Implemented media analysis pipeline, local AI evaluation, and result rendering.
+- **June 5 – June 11**: Completed VidEval end-to-end testing, improved error handling, and prepared documentation.
+- **June 12 – June 17**: Planned Agilisium LMS features, database schema, and role-based user flows.
+- **June 18 – June 24**: Built initial LMS data models, API definitions, and frontend page structure.
+- **June 25 – July 3**: Finalized LMS documentation, created deployment guidance, and reviewed project outcomes.
+
+---
+
+## Early Productivity Automation Tools
+
+### Tools created
+- **Excel automation scripts** for cleaning data, normalizing column headings, and removing duplicates.
+- **Sheet filtering utilities** to apply repeated filters across multiple worksheets automatically.
+- **Batch export helpers** to generate summary reports and filtered outputs into new workbook files.
+
+### Outcomes
+- Reduced manual spreadsheet work by an estimated **40%**.
+- Increased data consistency and reduced preparation errors.
+- Enabled faster transition into the main projects with cleaner source data.
+
+---
+
+## Project 1: VidEval — Candidate Video Evaluation Platform
+
+### Project goals
+- Build a self-hosted video evaluation workflow for candidate presentations.
+- Analyze audio, video, and transcript data to derive objective metrics.
+- Use a local LLM to provide a structured candidate recommendation.
+- Present results in a browser with actionable evaluation outputs.
+
+### What VidEval does
+- Accepts uploaded candidate presentation videos.
+- Extracts audio and transcribes speech.
+- Computes speech and presentation quality metrics.
+- Uses local Ollama model `qwen2.5vl:3b` to evaluate answers.
+- Delivers a detailed report with recommendation and supporting evidence.
+
+### Core components
+- `app/page.tsx` — upload interface and progress stage UI.
+- `app/results/page.tsx` — evaluation summary and detail report.
+- `app/api/evaluate/route.ts` — Next.js API endpoint for orchestration.
+- `lib/python-runner.ts` — executes Python analysis as a subprocess.
+- `scripts/analyze.py` — audio/video analysis pipeline.
+- `lib/llm-evaluator.ts` — constructs prompts and evaluates the candidate using Ollama.
+- `types/evaluation.ts` — shared interfaces for evaluation payloads.
+
+### Key features implemented
+- Frontend file upload and validation.
+- Pipeline orchestration from video upload to evaluation.
+- Python-based audio extraction and transcript generation.
+- Visual professionalism metrics using frame analysis.
+- Local LLM-based scoring and narrative feedback.
+- Robust JSON parsing with retry and repair logic.
+- Clean result UI with score ring, metrics cards, and recommendations.
+
+---
+
+## Project 2: Agilisium LMS — Learning Management System
+
+### Project goals
+- Design and prototype a role-based LMS for enterprise training.
+- Support course creation, session management, assessments, and certifications.
+- Provide analytics and progress tracking for learners.
+- Define a production-ready architecture for future implementation.
+
+### Planned system capabilities
+- **User roles**: Admin, Course Admin, Session Host, Student.
+- **Course model**: Course → Module → Session hierarchy.
+- **Content delivery**: Videos, assignments, and assessments.
+- **Progress tracking**: Enrollment status, completion percentage, and session progress.
+- **Certification**: Digital certificates with QR verification.
+- **Attendance**: Bulk CSV import and session attendance tracking.
+
+### Prototype deliverables
+- Architecture design and feature documentation.
+- UI page list and component structure.
+- API endpoint catalog and role-based access design.
+- Data model definition and relationship mapping.
+- Deployment and maintenance guidance.
+
+---
+
+## Technology Stack
 
 ### Frontend
-- **Next.js 16**: React framework with app router and API route support.
-- **React 19**: Client-side UI and state handling.
-- **TypeScript**: Strong typing for frontend, backend, and shared models.
-- **Tailwind CSS v4**: Utility-first styling.
-- **React Hook Form** and **Zod**: Present as dependencies for future form validation and schema validation.
+- Next.js with App Router
+- TypeScript
+- Tailwind CSS
+- React Hooks
+- shadcn/ui components
 
-### Backend / Server
-- **Next.js API route** in `app/api/evaluate/route.ts` for file upload and orchestration.
-- **Node.js** runtime via Next.js.
-- **Child process orchestration**: Python subprocess execution from Node.
-- **TypeScript** for API route safety and shared type definitions.
+### Backend
+- Next.js API routes
+- Node.js runtime
+- TypeScript for server logic
+- NextAuth.js-like authentication patterns
 
-### Python Analysis Pipeline
-- **MoviePy**: Extracts audio tracks from uploaded video files.
-- **Faster-Whisper**: Transcribes speech and detects language.
-- **Librosa**: Computes audio metrics such as speech rate, pitch variance, pauses, monotony, and energy.
-- **OpenCV**: Analyzes video frames.
-- **MediaPipe Face Mesh**: Evaluates face visibility, eye contact, posture, lighting, and background quality.
+### Python / AI
+- Python 3.10+
+- MoviePy for audio extraction
+- Faster-Whisper for transcription
+- Librosa for audio metrics
+- OpenCV and MediaPipe for video analysis
+- Ollama local model runtime
 
-### LLM Integration
-- **Ollama** local LLM server.
-- **Qwen2.5VL:3b** model for candidate evaluation.
-- Uses direct HTTP calls to the Ollama chat API.
-
----
-
-## Language Roles and Why TypeScript/JavaScript is the Main Language
-
-### Primary application language
-- The main application is built in **TypeScript / JavaScript**.
-- This includes the frontend UI, the backend API route, shared type definitions, and the orchestration logic.
-- The project is centered on **Next.js**, which uses React for the browser UI and Node-compatible server-side code for the API endpoint.
-
-### Why TypeScript/JavaScript is used as the main language
-- **Unified stack**: Next.js allows the same project to contain both frontend pages and backend API routes in one repository.
-- **Developer productivity**: TypeScript provides compile-time safety and stronger typing across UI, server, and shared models.
-- **Web-native execution**: The app runs directly in browsers and on a Node.js server without additional compilation targets.
-- **Ecosystem**: React, Tailwind, and Next.js are industry-standard for modern web apps, making the main application easier to maintain and deploy.
-- **Frontend and backend integration**: The same language can handle form submission, file upload, request orchestration, and response rendering.
-
-### Frontend architecture
-- The frontend lives in `app/page.tsx` and `app/results/page.tsx`.
-- It is responsible for:
-  - rendering the upload form,
-  - validating video file selection,
-  - displaying progress and stage indicators,
-  - submitting the video via `fetch` to the API endpoint,
-  - receiving and presenting the final evaluation results.
-- The UI is styled with Tailwind CSS and uses React state hooks for interactivity.
-- The frontend is fully client-side in the browser, while still integrated into Next.js for routing and layout.
-
-### Backend architecture
-- The backend is implemented as a Next.js API route in `app/api/evaluate/route.ts`.
-- It is responsible for:
-  - receiving multipart file uploads,
-  - validating video input,
-  - saving uploaded files to a temporary directory,
-  - calling the Python analysis helper,
-  - sending extracted metrics to the local LLM,
-  - assembling the final JSON response.
-- Backend logic is kept in TypeScript for type safety and consistency with the frontend.
-- The backend also uses utility modules like `lib/python-runner.ts` and `lib/llm-evaluator.ts` to separate concerns.
-
-### Python role and how it is used
-- Python is used as a specialized analysis assistant, not as the main application language.
-- The Python script is `scripts/analyze.py`.
-- It is invoked from TypeScript using a subprocess call in `lib/python-runner.ts`.
-- Its responsibilities include:
-  - extracting audio from the video file,
-  - transcribing speech into text,
-  - computing detailed audio features,
-  - analyzing sampled video frames,
-  - evaluating visual professionalism metrics.
-- The Python libraries are used because they provide mature multimedia and signal-processing tools that are difficult to replicate in pure JavaScript:
-  - `moviepy` or `ffmpeg` for audio extraction,
-  - `faster-whisper` for offline speech transcription,
-  - `librosa` for audio feature extraction,
-  - `opencv-python` for frame-level computer vision,
-  - `mediapipe` for face mesh and eye/contact analysis.
-- After analysis, Python prints JSON to stdout and the Node backend parses that JSON to continue the evaluation flow.
-
-### How the two languages cooperate
-- TypeScript handles orchestration, web presentation, and LLM evaluation.
-- Python handles compute-intensive media analysis and produces structured metrics.
-- The backend acts as a bridge: it runs Python as a helper and then uses the result in the main TypeScript evaluation pipeline.
-- This hybrid approach keeps the main app in one modern web language while leveraging Python's strengths for audio/video processing.
+### Data handling
+- Local file upload handling for proof-of-concept
+- JSON exchange between TypeScript and Python
+- API-based result delivery
+- Environment-based configuration for local model endpoints
 
 ---
 
-## Repository Structure
+## System Architecture Summary
 
-- `app/page.tsx` — main upload page with drag/drop file selection and staged progress UI.
-- `app/results/page.tsx` — results dashboard showing final score, topic detection, and criterion cards.
-- `app/layout.tsx` — root HTML layout and metadata.
-- `app/api/evaluate/route.ts` — evaluation API endpoint.
-- `lib/python-runner.ts` — spawns and reads Python analysis subprocess output.
-- `lib/llm-evaluator.ts` — constructs prompts, calls Ollama, parses JSON, repairs malformed outputs, and computes final evaluation objects.
-- `scripts/analyze.py` — Python script responsible for audio/video analysis.
-- `types/evaluation.ts` — shared TypeScript interfaces for audio metrics, video metrics, analysis results, and evaluation schema.
-- `components/ui/metric-bar.tsx` — progress bar visualization component.
-- `components/ui/score-ring.tsx` — circular score visualization component.
+### VidEval architecture
+- Browser uploads video to `/api/evaluate`
+- API route stores file temporarily and launches `scripts/analyze.py`
+- Python produces transcript and presentation metrics
+- Backend sends analysis to Ollama and parses structured response
+- Final evaluation returned to frontend for display
 
----
-
-## Detailed Workflow
-
-### 1. Video Upload UI
-
-The homepage allows a user to:
-- drag and drop a video file,
-- click to open the file picker,
-- automatically validate supported file types,
-- display the selected file name and size,
-- remove the selected video and choose another.
-
-The client also simulates upload progress through six stages to give the user visual feedback during analysis.
-
-### 2. API Request
-
-When the user submits a video:
-- the client sends the file to `/api/evaluate` as multipart form data.
-- the API saves the file to a temporary location.
-- the API validates file type and content.
-- the API calls the Python analysis runner.
-
-### 3. Python Multimedia Analysis
-
-The Python pipeline performs several tasks:
-- audio extraction from the video using MoviePy,
-- speech transcription and language detection with Faster-Whisper,
-- audio metrics extraction using Librosa (speech rate, pause duration, filler count, pitch and energy statistics, monotony, consistency),
-- video frame analysis using OpenCV,
-- face and visual professionalism metrics using MediaPipe Face Mesh.
-
-The script returns its findings as JSON, which the Node backend parses and validates.
-
-### 4. LLM Evaluation
-
-The backend uses `lib/llm-evaluator.ts` to evaluate the candidate based on:
-- transcript content,
-- audio metrics,
-- video metrics,
-- presentation duration.
-
-The evaluator:
-- builds a system prompt for the model role,
-- builds a user prompt containing transcript text and extracted metrics,
-- requests the model to return only a strict JSON object.
-
-### 5. JSON Parsing and Repair
-
-Because models can return malformed JSON, the project includes robust handling:
-- direct JSON extraction and parse,
-- a second attempt with a stricter prompt,
-- a repair function for common errors like trailing commas, unquoted keys, and truncated output.
-
-If the LLM response still cannot be validated, fallback scores are computed for several criteria using deterministic audio/video metrics.
-
-### 6. Score Aggregation and Decision
-
-The final evaluation object includes:
-- `topic_detection`, with confidence and validity,
-- a `scores` object for nine criteria,
-- `overall_strengths`, `overall_weaknesses`, and `improvement_suggestions`,
-- `communication_analysis` and `content_analysis` text fields,
-- `raw_ai_output` debugging data.
-
-The scoring system totals up to 90 points. Final decisions are derived as:
-- `SELECTED` for scores above 70,
-- `MANUAL REVIEW` for 60–70,
-- `REJECTED` for below 60.
-
-### 7. Result Display
-
-The result page loads stored evaluation data from `sessionStorage` and renders:
-- an overall score ring,
-- topic detection summary,
-- short candidate metrics cards,
-- expandable criterion cards with evidence, strengths, and weaknesses,
-- an assessment recommendation badge.
+### Agilisium LMS architecture (design)
+- Role-based dashboards for each user type
+- Protected API endpoints for course and enrollment workflows
+- Structured database design with course/module/session relationships
+- Secure content access based on enrollment and role
+- Notifications and certification issuance as system services
 
 ---
 
-## Evaluation Dimensions
+## Deliverables & Feature Highlights
 
-The rubric includes nine criteria:
-- Communication
-- Clarity of Speech
-- English Fluency
-- Voice Modulation & Engagement
-- Content Structure
-- Originality
-- Dressing & Grooming
-- Environment & Professionalism
-- Time Management
+### VidEval highlights
+- End-to-end candidate evaluation workflow
+- Hybrid TypeScript + Python architecture
+- Self-hosted local LLM integration
+- Detailed evaluation report and recommendation generation
+- Robust error handling for model output and media analysis
 
-Additional numeric evidence includes speech rate, total words, duration, face visibility, lighting, background quality, and more.
-
----
-
-## Unique Strengths
-
-- Multi-modal evaluation: audio, video, and transcript are combined.
-- Self-hosted local AI model usage via Ollama.
-- Clear report structure with evidence-backed scoring.
-- Robust handling of imperfect model outputs.
-- Modern UI with progressive upload and result presentation.
+### Agilisium LMS highlights
+- Comprehensive training system design
+- Role-based user model and permissions plan
+- Attendance and certification components
+- Assessment and progress tracking concepts
+- Deployment and maintenance documentation
 
 ---
 
-## Requirements and Setup
+## Challenges and Resolutions
 
-### Prerequisites
-- **Node.js 18+**
-- **Python 3.10+**
-- **Ollama** running locally with `qwen2.5vl:3b`
+### 1. Media analysis reliability
+- Challenge: Extracting actionable metrics from audio/video data.
+- Resolution: Built a dedicated Python pipeline and isolated each analysis stage.
+- Outcome: Stable speech, transcript, and visual professionalism metrics.
 
-### Installation
-- `npm install`
-- `npm run dev`
+### 2. AI output stability
+- Challenge: Local LLM responses occasionally returned malformed JSON.
+- Resolution: Added strict prompt constraints, retries, and JSON repair logic.
+- Outcome: Consistent evaluation payloads even when model output varied.
 
-### Python environment
-- `pip install faster-whisper moviepy librosa numpy opencv-python mediapipe`
+### 3. Managing multiple projects in a short period
+- Challenge: Balancing VidEval delivery with LMS design work.
+- Resolution: Prioritized shipping VidEval first, then allocated remaining time to LMS architecture.
+- Outcome: Delivered a working prototype and a complete LMS plan.
 
-### Ollama setup
-- `ollama serve`
-- `ollama pull qwen2.5vl:3b`
+### 4. Spreadsheet automation before project work
+- Challenge: Manual data preparation consumed onboarding time.
+- Resolution: Developed automation utilities for Excel and Google Sheets.
+- Outcome: Improved accuracy and saved preparation time for downstream work.
 
 ---
 
-## Deployment on Vercel
+## Key Learnings
 
-### Vercel deployment scope
-- The Next.js frontend and API route can be deployed to Vercel as a standard static/serverless application.
-- Vercel is well-suited for the React/Next.js portions of the project.
-- However, this project currently depends on two locally hosted capabilities that are not directly supported by Vercel:
-  - Python subprocess execution for `scripts/analyze.py`,
-  - a local Ollama model server (`Qwen2.5VL:3b`).
+- Full-stack application development with modern frameworks.
+- Combining frontend Next.js flows with backend orchestration logic.
+- Integrating Python analysis tools with TypeScript services.
+- Designing resilient AI-backed evaluation applications.
+- Structuring enterprise learning systems with role-based permissions.
+- Documenting project timelines, deliverables, and architecture clearly.
 
-### Recommended deployment approach
-- Deploy the Next.js app to Vercel for the UI and API route.
-- Host the Python analysis pipeline on a separate backend service or self-hosted server.
-- Host Ollama on a machine with local model access and expose a secure API endpoint for the Next.js app.
-- The Next.js API can then call that external service instead of spawning Python and calling local Ollama directly.
+---
 
-### Vercel deployment steps
-1. Connect the repository to Vercel.
-2. Set the framework preset to **Next.js**.
-3. Configure environment variables:
-   - `OLLAMA_URL` should point to the external Ollama service if Ollama is hosted outside Vercel.
-4. Deploy the project.
+## Future Enhancements
 
-### Practical caveats
-- Vercel does not allow arbitrary long-running Python subprocesses in its serverless environment.
-- Vercel does not host local Ollama models by default.
-- For a full working deployment, you will likely need:
-  - a separate Python-capable backend server,
-  - a separate Ollama hosting environment,
-  - or a refactor that moves analysis into an API service accessible by the deployed Next.js app.
+### VidEval
+- Add user accounts and candidate history storage.
+- Support live interview evaluations.
+- Introduce sentiment and emotion analysis.
+- Add long-term score tracking across candidate batches.
 
-### Alternative production architecture
-- Keep the frontend and API routing on Vercel.
-- Expose an external service for media analysis and LLM evaluation.
-- Use Vercel only for user-facing pages and request proxying.
-- This hybrid approach preserves the main Next.js experience while supporting Python and Ollama on the infrastructure that can run them.
+### Agilisium LMS
+- Implement the full backend with database persistence.
+- Add video hosting and presigned URL access.
+- Build student and instructor dashboards.
+- Add certificate PDF generation and QR verification.
+- Introduce email notifications and background job processing.
 
 ---
 
 ## Conclusion
 
-VidEval is a polished proof-of-concept for candidate video assessment. It combines web UI, Python-based audio/video signal extraction, and local LLM evaluation to produce a structured hiring recommendation. The approach is ideal for secure, local evaluation workflows that need both measurable metrics and narrative judgment.
+The internship successfully produced an impactful first project in VidEval and a well-structured second project in Agilisium LMS. The experience demonstrates strong software delivery, effective automation, and clear architectural thinking.
+
+This report provides a full timeline-based account of the work from May 15 to July 3, 2026, including the early Excel automation, the main VidEval project, and the Agilisium LMS design and prototype.
+
+---
+
+**Document Version**: 1.0
+**Last Updated**: July 2026
+**Internship Duration**: May 15 – July 3, 2026

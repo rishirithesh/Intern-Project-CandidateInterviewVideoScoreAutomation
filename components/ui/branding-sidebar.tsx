@@ -14,7 +14,7 @@ export default function BrandingSidebar() {
         </div>
         <div>
           <p className="text-xs text-slate-500 mb-1">Analysis Method</p>
-          <p className="text-slate-300 font-medium">Multi-Modal AI</p>
+          <p className="text-slate-300 font-medium">Unified Evaluation</p>
         </div>
       </div>
       <div className="border-t border-slate-800/50 pt-4">

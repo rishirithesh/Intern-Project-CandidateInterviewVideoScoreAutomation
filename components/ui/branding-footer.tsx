@@ -9,8 +9,9 @@ export default function BrandingFooter() {
           <img src="/favicon.ico" alt="Agilisium" className="h-5 w-5" />
           <span className="text-slate-400 font-medium">Agilisium</span>
         </div>
-        <p>© {year} · Agilisium Vid-Eval</p>
+        <p className="text-slate-500">© {year} · Agilisium Vid-Eval</p>
       </div>
     </footer>
   );
 }
+ 
